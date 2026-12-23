@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 300" width="720" height="300"><title>How the eye focuses light</title><rect width="720" height="300" rx="20" fill="#f0f8f6"/>
+<ellipse cx="407" cy="150" rx="152" ry="114" fill="white" stroke="#116c65" stroke-width="3"/>
+<path d="M510 70 Q590 150 510 230" stroke="#167a73" fill="none" stroke-width="3" />
+<path d="M285 82 Q213 150 285 218" stroke="#167a73" fill="#caf0ed" stroke-width="3" />
+<ellipse cx="322" cy="150" rx="18" ry="62" fill="#c5ebe6" stroke="#116c65" stroke-width="3"/>
+<path d="M40 106 H262 L322 119 L548 150 L322 181 L262 194 H40 M40 150 H548" stroke="#cf591f" fill="none" stroke-width="3" />
+<text x="116" y="86" font-family="Arial,sans-serif" font-size="20" text-anchor="middle" fill="#133e43">Incoming light</text>
+<text x="208" y="256" font-family="Arial,sans-serif" font-size="20" text-anchor="middle" fill="#133e43">Cornea</text>
+<text x="321" y="68" font-family="Arial,sans-serif" font-size="20" text-anchor="middle" fill="#133e43">Lens</text>
+<text x="630" y="110" font-family="Arial,sans-serif" font-size="20" text-anchor="middle" fill="#133e43">Retina</text>
+<path d="M238 234 L261 191 M598 119 L549 148" stroke="#374957" fill="none" stroke-width="3" />
+</svg>

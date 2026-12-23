@@ -1,3 +1,5 @@
+import {eligible,bestImage,imageText,captioned} from './public/figures.js'
+const catalog=JSON.parse(readFileSync(new URL('./public/images.json',import.meta.url)))
 import {contextText} from './public/document.js'
 import {resolveTurn,instructions,generate,overview} from './public/answers.js'
 import http from 'node:http'
@@ -18,9 +20,18 @@ const normalize=v=>{
 const cosine=(a,b)=>a.reduce((s,x,i)=>s+x*b[i],0)
 async function ollama(route,body){
  try{
+  if(process.env.LLAMA_CPP==='1'){
+   const embedding=route==='embed'
+   const endpoint=embedding?'18445/v1/embeddings':'18446/v1/chat/completions'
+   const payload=embedding?{input:body.input}:{messages:body.messages,max_tokens:body.options.num_predict,temperature:body.options.temperature}
+   const response=await fetch('http://127.0.0.1:'+endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal:AbortSignal.timeout(120000)})
+   const result=await response.json()
+   return embedding?{embeddings:result.data.map(x=>x.embedding)}:{message:result.choices[0].message}
+  }
   const r=await fetch('http://127.0.0.1:11434/api/'+route,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(120000)})
   if(r.ok)return await r.json()
  }catch{}
+ if(process.env.LLAMA_CPP==='1')fail(503,'Start both local llama.cpp servers.')
  fail(503,'Start Ollama and pull both models listed in README, or use a browser model.')
 }
 async function embed(texts,call,query=false){
@@ -35,17 +46,17 @@ async function embed(texts,call,query=false){
 }
 export function tutor({offline=process.env.OFFLINE==='1',dir='data',call=ollama}={}){
  mkdirSync(dir,{recursive:true})
- const mode=offline?'Browser AI':'Ollama'
+ const mode=offline?'Browser AI':process.env.LLAMA_CPP==='1'?'llama.cpp':'Ollama'
  async function upload(file){
   if(!file?.arrayBuffer||!file.name?.toLowerCase().endsWith('.pdf'))fail(400,'Choose a PDF file')
   if(file.size>limit)fail(413,'Maximum PDF size is 20 MB')
   const bytes=Buffer.from(await file.arrayBuffer())
   if(bytes.toString('ascii',0,5)!=='%PDF-')fail(400,'Invalid PDF header')
-  const topicId=createHash('sha256').update(mode+'pdf-v3').update(bytes).digest('hex')
+  const topicId=createHash('sha256').update(mode+'pdf-v4').update(JSON.stringify(catalog)).update(bytes).digest('hex')
   const path=dir+'/'+topicId+'.json'
   if(!existsSync(path)){
    const pages=await new Promise((resolve,reject)=>{
-    const child=execFile('python3',['extract.py'],{timeout:30000,maxBuffer:4000000},(err,out)=>{
+    const child=execFile('python3',['extract.py'],{timeout:30000,maxBuffer:8000000},(err,out)=>{
      if(err)return reject(Object.assign(new Error(({2:'Unlock the PDF first',3:'Maximum 150 pages'})[err.code]||'Unreadable or overly complex PDF'),{status:422}))
      try{resolve(JSON.parse(out))}catch{reject(new Error('Extraction failed'))}
     })
@@ -53,12 +64,14 @@ export function tutor({offline=process.env.OFFLINE==='1',dir='data',call=ollama}
     child.stdin.end(bytes)
    })
    const docs=chunks(pages.map(p=>p.text))
-   const images=pages.flatMap((p,i)=>p.illustrated?[{page:i+1,title:'Illustrated page '+(i+1),description:p.text.slice(0,220)}]:[])
+   const figures=pages.map((p,i)=>p.url&&captioned(p.text,i+1,p.url)).filter(Boolean)
+   const images=[...figures,...eligible(catalog,pages.map(p=>p.text))]
    if(!docs.length)fail(422,'No text found. Run OCR on scanned pages first.')
    if(docs.length>600)fail(413,'Please upload a shorter document')
-   const vectors=offline?[]:await embed(docs.map(contextText),call)
+   const all=offline?[]:await embed([...docs.map(contextText),...images.map(imageText)],call)
+   const vectors=all.slice(0,docs.length),imageVectors=all.slice(docs.length)
    const temp=path+randomUUID()
-   writeFileSync(temp,JSON.stringify({version:3,mode,pages:pages.length,docs,vectors,images}))
+   writeFileSync(temp,JSON.stringify({version:4,mode,pages:pages.length,docs,vectors,images,imageVectors}))
    renameSync(temp,path)
   }
   const db=load(topicId)
@@ -69,7 +82,7 @@ export function tutor({offline=process.env.OFFLINE==='1',dir='data',call=ollama}
   const path=dir+'/'+id+'.json'
   if(!existsSync(path))fail(404,'Upload the PDF first')
   const db=JSON.parse(readFileSync(path))
-  if(db.version!==3||db.mode!==mode)fail(404,'Upload again in this mode')
+  if(db.version!==4||db.mode!==mode)fail(404,'Upload again in this mode')
   return db
  }
  async function chat({topicId,question,previous}){
@@ -93,11 +106,13 @@ export function tutor({offline=process.env.OFFLINE==='1',dir='data',call=ollama}
    return result.message?.content
   })
   if(answer===refusal.answer)return refusal
-  return {answer,image:db.images.find(m=>m.page===(ranked.top||sources[0]).page)||null,sources,debug:{top_score:ranked.score},mode}
+  return {answer,image:bestImage(db.images,turn.query,answer,sources,v?db.imageVectors.map(x=>cosine(v,x)):[]),sources,debug:{top_score:ranked.score},mode}
  }
  return {upload,chat,images:id=>load(id).images,mode}
 }
-const assets={'/document.js':'document.js','/local-model.js':'local-model.js','/words.js':'words.js','/answers.js':'answers.js','/':'index.html','/app.js':'app.js','/search.js':'search.js',
+const assets={
+ ...Object.fromEntries(['images.json','figures.js','vectors.js',...catalog.map(m=>'diagrams/'+m.filename)].map(f=>['/'+f,f])),
+ '/document.js':'document.js','/local-model.js':'local-model.js','/words.js':'words.js','/answers.js':'answers.js','/':'index.html','/app.js':'app.js','/search.js':'search.js',
  '/vendor/build/pdf.min.mjs':'vendor/build/pdf.min.mjs',
  '/vendor/build/pdf.worker.min.mjs':'vendor/build/pdf.worker.min.mjs'}
 export function handler(api){
@@ -109,7 +124,7 @@ export function handler(api){
     if(path==='/status')return send({mode:api.mode})
     if(Object.hasOwn(assets,path)){
      const file=assets[path],data=readFileSync('public/'+file)
-     res.writeHead(200,{'Content-Type':({js:'text/javascript',html:'text/html; charset=utf-8',mjs:'text/javascript'})[file.split('.').pop()]})
+     res.writeHead(200,{'Content-Type':({json:'application/json',svg:'image/svg+xml',js:'text/javascript',html:'text/html; charset=utf-8',mjs:'text/javascript'})[file.split('.').pop()]})
      return res.end(data)
     }
     if(path.startsWith('/images/'))return send(api.images(path.slice(8)))

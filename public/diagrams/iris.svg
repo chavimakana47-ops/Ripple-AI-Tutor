@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 300" width="720" height="300"><title>Pupil size and light</title><rect width="720" height="300" rx="20" fill="#f0f8f6"/>
+<ellipse cx="200" cy="135" rx="90" ry="90" fill="#55b6a7" stroke="#116c65" stroke-width="3"/>
+<ellipse cx="200" cy="135" rx="20" ry="20" fill="#12323d" stroke="#116c65" stroke-width="3"/>
+<text x="200" y="265" font-family="Arial,sans-serif" font-size="20" text-anchor="middle" fill="#133e43">Bright light</text>
+<ellipse cx="520" cy="135" rx="90" ry="90" fill="#55b6a7" stroke="#116c65" stroke-width="3"/>
+<ellipse cx="520" cy="135" rx="53" ry="53" fill="#12323d" stroke="#116c65" stroke-width="3"/>
+<text x="520" y="265" font-family="Arial,sans-serif" font-size="20" text-anchor="middle" fill="#133e43">Dim light</text>
+<text x="360" y="110" font-family="Arial,sans-serif" font-size="20" text-anchor="middle" fill="#133e43">Iris</text>
+<text x="360" y="172" font-family="Arial,sans-serif" font-size="20" text-anchor="middle" fill="#133e43">Pupil</text>
+<path d="M 320 104 L 260 104 M400 104 H460 M320 165 L205 140 M400 165 L505 141" stroke="#374957" fill="none" stroke-width="3" />
+</svg>

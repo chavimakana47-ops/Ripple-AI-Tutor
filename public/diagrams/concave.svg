@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 300" width="720" height="300"><title>Diverging rays</title><rect width="720" height="300" rx="20" fill="#f0f8f6"/>
+<path d="M40 150 H680" stroke="#839e99" fill="none" stroke-width="3" stroke-dasharray="7 6"/>
+<path d="M326 45 H394 Q346 150 394 255 H326 Q374 150 326 45Z" stroke="#167a73" fill="#c5ebe6" stroke-width="3" />
+<path d="M175 150 L360 100 M175 150 L360 200" stroke="#cf591f" fill="none" stroke-width="3" stroke-dasharray="7 6"/>
+<path d="M40 100 H360 L645 23 M96 93 l12 7 -12 7" stroke="#cf591f" fill="none" stroke-width="3" />
+<path d="M40 200 H360 L645 277 M96 193 l12 7 -12 7" stroke="#cf591f" fill="none" stroke-width="3" />
+<path d="M40 150 H360 L645 150 M96 143 l12 7 -12 7" stroke="#cf591f" fill="none" stroke-width="3" />
+<ellipse cx="175" cy="150" rx="5" ry="5" fill="#143944" stroke="#116c65" stroke-width="3"/>
+<text x="175" y="245" font-family="Arial,sans-serif" font-size="20" text-anchor="middle" fill="#133e43">Virtual focus</text>
+<text x="360" y="284" font-family="Arial,sans-serif" font-size="20" text-anchor="middle" fill="#133e43">Concave lens</text>
+</svg>

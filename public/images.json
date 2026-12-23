@@ -1,0 +1,7 @@
+[
+ {"id":"img_001","filename":"eye.svg","title":"How the eye focuses light","keywords":["human eye","retina","cornea","eye lens"],"description":"The cornea and eye lens focus incoming light onto the retina."},
+ {"id":"img_002","filename":"iris.svg","title":"Pupil size and light","keywords":["pupil","iris","pupils"],"description":"The iris narrows the pupil in bright light and widens it in dim light."},
+ {"id":"img_003","filename":"refraction.svg","title":"Refraction at a boundary","keywords":["refraction","refracted ray","towards the normal","toward the normal","snell's law"],"description":"Light entering glass from air at an angle bends toward the normal."},
+ {"id":"img_004","filename":"convex.svg","title":"Converging rays","keywords":["convex lens","converging lens","convex lenses"],"description":"Parallel rays converge at the principal focus beyond a convex lens."},
+ {"id":"img_005","filename":"concave.svg","title":"Diverging rays","keywords":["concave lens","diverging lens","concave lenses"],"description":"Parallel rays spread after a concave lens. Their dashed extensions meet at a virtual focus."}
+]

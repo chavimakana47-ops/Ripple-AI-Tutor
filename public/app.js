@@ -1,3 +1,6 @@
+import {eligible,bestImage,imageText,readFigure} from './figures.js'
+import {vectorize,scores} from './vectors.js'
+import {contextText} from './document.js'
 import {pageText} from './document.js'
 import {loadLocalModel} from './local-model.js'
 import {refusal} from './words.js'
@@ -44,8 +47,9 @@ function ready(){
 async function detectAI(){
  if(['localhost','127.0.0.1','[::1]'].includes(location.hostname)){
   try{
-   if((await request('/status')).mode==='Ollama'){
-    $('mode').textContent='Local Ollama'
+   const {mode}=await request('/status')
+   if(['Ollama','llama.cpp'].includes(mode)){
+    $('mode').textContent='Local '+mode
     return true
    }
   }catch{}
@@ -132,17 +136,29 @@ async function indexFile(file){
  const pdf=await openPDF(file)
  try{
   if(pdf.numPages>150)throw Error('Maximum 150 pages')
-  const pages=[]
+  const pages=[],figures=[]
+  const {OPS}=await import('./vendor/build/pdf.min.mjs')
   for(let i=1;i<=pdf.numPages;i++){
    const page=await pdf.getPage(i)
    const {items}=await page.getTextContent()
    pages.push(pageText(items))
+   if(figures.length<8){
+    const figure=await readFigure(page,pages.at(-1),OPS).catch(()=>null)
+    if(figure)figures.push(figure)
+   }
    page.cleanup()
   }
   const docs=chunks(pages)
   if(!docs.length)throw Error('No readable text. Run OCR on scanned pages first.')
   if(docs.length>600)throw Error('Please upload a shorter document.')
-  return {pdf,docs,pages:pdf.numPages,chunks:docs.length}
+  const catalog=await request('/images.json')
+  const images=[...figures,...eligible(catalog,pages)]
+  $('state').textContent='Preparing local search… First use downloads MiniLM.'
+  let vectors
+  try{
+   vectors=await vectorize([...docs.map(contextText),...images.map(imageText)])
+  }catch{vectors=null}
+  return {pdf,docs,images,vectors,pages:pdf.numPages,chunks:docs.length}
  }catch(e){await pdf.destroy();throw e}
 }
 $('file').onchange=e=>{
@@ -154,9 +170,9 @@ $('file').onchange=e=>{
   if(file.size>20*1024*1024)throw Error('Maximum file size is 20 MB.')
   const data=await indexFile(file)
   current=data
-  $('info').textContent=file.name+'\n'+data.pages+' pages · '+data.chunks+' passages'
+  $('info').textContent=file.name+'\n'+data.pages+' pages · '+data.chunks+' passages'+(data.docs&&!data.vectors?' · keyword search':'')
   heading.textContent='Your PDF is ready'
-  $('hint').textContent=(data.mode==='Ollama'||model)?'Ask a question for an explanation based on this PDF.':
+  $('hint').textContent=(!!data.topicId||model)?'Ask a question for an explanation based on this PDF.':
    !$('enable').hidden?'Click Download on-device AI to start asking questions.':unsupported
   $('clear').hidden=false
  })
@@ -176,14 +192,29 @@ document.querySelector('form').onsubmit=e=>{
    })
   }else{
    if(!model)throw Error($('enable').hidden?unsupported:'Click Download on-device AI first.')
-   d=excerpts(current.docs,question,turn)
-   if(d.sources.length)d=await browserAnswer(question,d,model,()=>{},turn)
+   let sim=[]
+   if(current.vectors){
+    try{sim=scores(current.vectors,(await vectorize([turn.query]))[0])}
+    catch{current.vectors=null;$('info').textContent+=' · keyword search'}
+   }
+   d=excerpts(current.docs,question,turn,sim.slice(0,current.docs.length))
+   if(d.sources.length){
+    d=await browserAnswer(question,d,model,()=>{},turn)
+    d.image=bestImage(current.images,turn.query,d.answer,d.sources,sim.slice(current.docs.length))
+   }
   }
   intro.remove()
   add(log,'p',question).className='mine'
   $('q').value=''
   const reply=add(log,'div','')
   renderAnswer(reply,d.answer)
+  if(d.image){
+   const img=add(reply,'img','')
+   img.alt=d.image.description
+   img.style.cssText='display:block;width:100%;max-width:720px;height:auto;margin-top:1rem;border-radius:12px'
+   img.onerror=()=>img.remove()
+   img.src=d.image.url
+  }
   if(d.sources.length&&d.answer!==refusal.answer&&!d.answer.startsWith('I couldn’t find'))current.previous={topic:turn.topic,answer:turn.expand?(turn.previous+' '+d.answer).slice(-2600):d.answer.slice(-2600)}
   reply.scrollIntoView({block:'nearest'})
  })

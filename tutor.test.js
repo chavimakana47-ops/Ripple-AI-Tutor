@@ -204,3 +204,46 @@ test('a real two-page PDF retains a split explanation through pypdf',async t=>{
  assert.match(sources[0].text,/light into electrical signals/)
  assert.equal(sources[0].endPage,2)
 })
+
+import {bestImage,eligible,captioned} from './public/figures.js'
+import {scores,vectorize} from './public/vectors.js'
+const catalog=JSON.parse(readFileSync('public/images.json'))
+test('catalog artwork exists, is scoped to evidence and returns one relevant illustration',()=>{
+ for(const m of catalog)assert.match(readFileSync('public/diagrams/'+m.filename,'utf8'),/<svg/)
+ assert.deepEqual(eligible(catalog,['Trees have roots']),[])
+ const text='The human eye has a retina and an iris surrounding the pupil.'
+ const images=eligible(catalog,[text])
+ assert.equal(images.length,2)
+ assert.equal(bestImage(images,'How does the pupil work?','The iris adjusts the opening.',[{text}],[.9,.6]).filename,'iris.svg')
+ assert.equal(bestImage(images,'pupil','iris',[{text:'The retina.'}]),null)
+ assert.equal(bestImage(images,'Question','Unrelated',[{text}]),null)
+})
+test('skip ambiguous captions and support non-optics diagrams',()=>{
+ const caption='Fig. 4.2 Structure of chlorophyll'
+ assert.equal(captioned(caption+'\nFigure 2 Trees and plants',1,'url'),null)
+ const m=captioned(caption,1,'url')
+ assert.equal(bestImage([m],'chlorophyll','Chlorophyll absorbs light.',[{text:caption}]).url,'url')
+})
+test('browser embedding batches keep document and picture order',async()=>{
+ const vectors=await vectorize(Array.from({length:11},(_,i)=>String(i)),async(batch,opts)=>{
+  assert.ok(opts.normalize&&batch.length<=8)
+  return {tolist:()=>batch.map(x=>[+x,1])}
+ })
+ assert.deepEqual(scores(vectors,[1,0]),Array.from({length:11},(_,i)=>i))
+})
+test('upload embeds the five image descriptions and chat returns one image',async t=>{
+ const inputs=[]
+ const api=setup(t,{offline:false,call:async(route,b)=>{
+  if(route==='embed'){
+   inputs.push(...b.input)
+   return {embeddings:b.input.map(s=>/pupil/i.test(s)?[1,0]:[0,1])}
+  }
+  return {message:{content:'The iris adjusts the pupil to control incoming light.'}}
+ }})
+ const upload=await api.upload(new File([readFileSync('examples/optics.pdf')],'optics.pdf'))
+ assert.equal(api.images(upload.topicId).length,5)
+ assert.equal(inputs.length,upload.chunks+5)
+ for(const m of catalog)assert.ok(inputs.some(s=>s.includes(m.description)))
+ const result=await api.chat({...upload,question:'What controls the pupil?'})
+ assert.equal(result.image.url,'/diagrams/iris.svg')
+})

@@ -106,3 +106,21 @@ test('browser generation receives PDF text without page labels and releases the 
  assert.ok(closed)
  assert.match(cleanAnswer('UNKNOWN'),/couldn.t find/)
 })
+import {resolveTurn,modelInput} from './public/answers.js'
+test('answer and follow-up use the same subject, without headings or irrelevant activities',()=>{
+ const docs=chunks(['10.1 THE HUMAN EYE The human eye is one of the most valuable and sensitive sense organs. It enables us to see objects around us. Light enters the eye through the cornea. The iris controls how much light passes through the pupil. The lens focuses light on the retina. The retina converts light into electrical signals. The optic nerve carries these signals to the brain.','n Fix two more pins, at points R and S, such that they are parallel.'])
+ const topic='what is human eye',q='tell me more about it'
+ const {answer}=excerpts(docs,topic)
+ assert.match(answer,/see objects/)
+ assert.doesNotMatch(answer,/10\.1|THE HUMAN EYE/)
+ const turn=resolveTurn(q,{topic,answer})
+ const next=excerpts(docs,q,turn)
+ assert.match(next.answer,/retina/)
+ assert.doesNotMatch(next.answer,/pins|valuable/)
+ assert.doesNotMatch(modelInput(q,next.sources,turn),/pins/)
+ assert.equal(resolveTurn('What is refraction?',{topic,answer}).topic,'What is refraction?')
+ assert.equal(excerpts(docs,q).sources.length,0)
+})
+test('chat contains no source controls or page thumbnails',()=>{
+ assert.doesNotMatch(readFileSync('public/app.js','utf8'),/View source|showPage|createObjectURL|add\(reply,'details'/)
+})

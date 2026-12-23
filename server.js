@@ -1,4 +1,4 @@
-import {instructions,cleanAnswer,modelInput,shortAnswer,overview,overviewSources} from './public/answers.js'
+import {resolveTurn,instructions,cleanAnswer,modelInput,shortAnswer,overview,overviewSources} from './public/answers.js'
 import http from 'node:http'
 import {readFileSync, mkdirSync, writeFileSync, renameSync, existsSync} from 'node:fs'
 import {createHash,randomUUID} from 'node:crypto'
@@ -34,7 +34,7 @@ async function embed(texts,call,query=false){
 }
 export function tutor({offline=process.env.OFFLINE==='1',dir='data',call=ollama}={}){
  mkdirSync(dir,{recursive:true})
- const mode=offline?'Short extracts':'Ollama'
+ const mode=offline?'PDF search':'Ollama'
  async function upload(file){
   if(!file?.arrayBuffer||!file.name?.toLowerCase().endsWith('.pdf'))fail(400,'Choose a PDF file')
   if(file.size>limit)fail(413,'Maximum PDF size is 20 MB')
@@ -71,14 +71,16 @@ export function tutor({offline=process.env.OFFLINE==='1',dir='data',call=ollama}
   if(db.version!==2||db.mode!==mode)fail(404,'Upload again in this mode')
   return db
  }
- async function chat({topicId,question}){
+ async function chat({topicId,question,previous}){
   if(typeof question!=='string'||!question.trim()||question.length>500)fail(422,'Enter 1 to 500 characters')
   const db=load(topicId),q=question.trim()
   if(unsafe(q))return refusal
-  const ratio=coverage(q)
-  const summarize=overview(q)
+  if(previous&&(typeof previous.topic!=='string'||typeof previous.answer!=='string'||previous.topic.length>500||unsafe(previous.topic)))return refusal
+  const turn=resolveTurn(q,previous)
+  const ratio=coverage(turn.query)
+  const summarize=overview(turn.topic)
   if(!summarize&&!db.docs.some(d=>ratio(d.text)>0))return refusal
-  const v=offline?null:(await embed([q],call,true))[0]
+  const v=offline?null:(await embed([turn.query],call,true))[0]
   const ranked=db.docs.map((d,i)=>{
    const lexical=lexicalScore(d,ratio),semantic=v?cosine(v,db.vectors[i]):0
    return {...d,score:v ? .7*semantic+.3*lexical:lexical}
@@ -86,11 +88,11 @@ export function tutor({offline=process.env.OFFLINE==='1',dir='data',call=ollama}
   if(!summarize&&ranked[0].score<(offline ? .3:.33))return refusal
   const sources=summarize?overviewSources(db.docs):ranked.filter(d=>d.score>0)
   if(offline){
-   const result=shortAnswer(sources,q)
+   const result=shortAnswer(sources,q,turn)
    return {...result,image:db.images.find(m=>m.page===result.sources[0]?.page)||null}
   }
   const result=await call('chat',{model:'llama3.2:3b',stream:false,options:{temperature:0.1,num_predict:350},messages:[
-   {role:'system',content:instructions},{role:'user',content:modelInput(q,sources)}
+   {role:'system',content:instructions},{role:'user',content:modelInput(q,sources,turn)}
   ]})
   const answer=cleanAnswer(result.message?.content)
   if(answer===refusal.answer)return refusal

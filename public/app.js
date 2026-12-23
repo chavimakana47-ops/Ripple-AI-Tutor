@@ -1,4 +1,5 @@
-import {browserAnswer} from './answers.js'
+import {refusal} from './words.js'
+import {browserAnswer,resolveTurn} from './answers.js'
 import {chunks,excerpts} from './search.js'
 const $=id=>document.getElementById(id)
 const log=$('log'), intro=$('intro'), heading=intro.querySelector('h1')
@@ -22,7 +23,7 @@ const status=request('/status').then(({mode})=>{
  $('mode').textContent=mode
  return mode
 }).catch(async()=>{
- $('mode').textContent='Short extracts'
+ $('mode').textContent='PDF search'
  try{
   const available=await globalThis.LanguageModel?.availability()
   if(available==='available'){
@@ -45,11 +46,10 @@ $('enable').onclick=()=>run('Preparing on-device AI…',async()=>{
  model=globalThis.LanguageModel
  $('enable').hidden=true
  $('mode').textContent='On-device AI'
- if(current)$('hint').textContent='Ask a question for a short explanation based on your PDF.'
+ if(current)$('hint').textContent='Ask a question for a complete explanation based on your PDF.'
 })
 function clear(){
  if(current){
-  URL.revokeObjectURL(current.url)
   current.pdf?.destroy()
  }
  current=null
@@ -112,36 +112,12 @@ $('file').onchange=e=>{
  run('Reading your PDF…',async()=>{
   if(file.size>20*1024*1024)throw Error('Maximum file size is 20 MB.')
   const data=await indexFile(file)
-  current={...data,file,url:URL.createObjectURL(file)}
+  current=data
   $('info').textContent=file.name+'\n'+data.pages+' pages · '+data.chunks+' passages'
   heading.textContent='Your PDF is ready'
-  $('hint').textContent=(data.mode==='Ollama'||model)?'Ask a question for an explanation based on this PDF.':'Ask a specific question. Ripple will find a short answer in the text.'
+  $('hint').textContent=(data.mode==='Ollama'||model)?'Ask a question for an explanation based on this PDF.':'Ask a question or follow up with “Tell me more”.'
   $('clear').hidden=false
  })
-}
-async function showPage(reply,num){
- const doc=current
- const link=add(reply,'a','Open source · page '+num)
- link.href=doc.url+'#page='+num
- link.target='_blank'
- link.rel='noopener'
- try{
-  doc.pdf??=await openPDF(doc.file)
-  const page=await doc.pdf.getPage(num)
-  const {OPS}=await import('./vendor/build/pdf.min.mjs')
-  const ops=await page.getOperatorList()
-  if(!ops.fnArray.some(op=>[OPS.paintImageXObject,OPS.paintInlineImageXObject,OPS.constructPath].includes(op)))return
-  const view=page.getViewport({scale:1})
-  const viewport=page.getViewport({scale:Math.min(1000/view.width,1300/view.height)})
-  const canvas=document.createElement('canvas')
-  canvas.width=viewport.width
-  canvas.height=viewport.height
-  await page.render({canvasContext:canvas.getContext('2d'),viewport}).promise
-  const img=add(reply,'img','')
-  img.src=canvas.toDataURL('image/jpeg',.85)
-  img.alt='Source page '+num
-  page.cleanup()
- }catch{ /* The original page link remains available if rendering fails. */ }
 }
 document.querySelector('form').onsubmit=e=>{
  e.preventDefault()
@@ -151,33 +127,24 @@ document.querySelector('form').onsubmit=e=>{
   intro.remove()
   add(log,'p',question).className='mine'
   log.scrollTop=log.scrollHeight
-  let d=current.docs?excerpts(current.docs,question):await request('/chat',{
+  const turn=resolveTurn(question,current.previous)
+  let d=current.docs?excerpts(current.docs,question,turn):await request('/chat',{
    method:'POST',headers:{'Content-Type':'application/json'},
-   body:JSON.stringify({topicId:current.topicId,question})
+   body:JSON.stringify({topicId:current.topicId,question,previous:current.previous})
   })
   if(current.docs&&model&&d.sources.length){
    $('state').textContent='Writing your answer…'
    try{
-    d=await browserAnswer(question,d,model,()=>{})
+    d=await browserAnswer(question,d,model,()=>{},turn)
     $('mode').textContent='On-device AI'
    }catch{
-    $('mode').textContent='AI unavailable · Short extracts'
+    $('mode').textContent='AI unavailable · PDF search'
    }
   }
   $('q').value=''
   const reply=add(log,'div','')
   add(reply,'p',d.answer)
-  if(d.sources.length){
-   const details=add(reply,'details','')
-   add(details,'summary','View source')
-   const file=current
-   details.ontoggle=()=>{
-    if(!details.open||current!==file)return
-    details.ontoggle=null
-    for(const s of d.sources)add(details,'p','Page '+s.page+' · '+s.text)
-    showPage(details,d.sources[0].page)
-   }
-  }
+  if(d.sources.length&&d.answer!==refusal.answer&&!d.answer.startsWith('I couldn’t find'))current.previous={topic:turn.topic,answer:turn.expand?(turn.previous+' '+d.answer).slice(-2600):d.answer.slice(-2600)}
   reply.scrollIntoView({block:'nearest'})
  })
 }

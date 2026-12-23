@@ -1,4 +1,4 @@
-import {overview,overviewSources,shortAnswer} from './answers.js'
+import {overview,overviewSources,shortAnswer,resolveTurn} from './answers.js'
 import {unsafe,refusal,coverage} from './words.js'
 export {coverage}
 export function chunks(pages,size=220){
@@ -17,12 +17,12 @@ export {unsafe,refusal}
 export function lexicalScore(d,ratio){
  return .85*ratio(d.text)+.15*ratio(d.text.split(' ').slice(0,8).join(' '))
 }
-export function excerpts(docs,q){
+export function excerpts(docs,q,turn=resolveTurn(q)){
  if(unsafe(q))return refusal
- if(overview(q))return shortAnswer(overviewSources(docs),q)
- const ratio=coverage(q)
+ if(overview(turn.topic))return shortAnswer(overviewSources(docs),q,turn)
+ const ratio=coverage(turn.query)
  const sources=docs.map(d=>({...d,score:lexicalScore(d,ratio)}))
    .filter(d=>d.score>0).sort((a,b)=>b.score-a.score).slice(0,4)
  if(!sources.length||sources[0].score<.3)return refusal
- return shortAnswer(sources,q)
+ return shortAnswer(sources,q,turn)
 }

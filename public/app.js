@@ -1,3 +1,4 @@
+import {loadLocalModel} from './local-model.js'
 import {refusal} from './words.js'
 import {browserAnswer,resolveTurn} from './answers.js'
 import {chunks,excerpts} from './search.js'
@@ -17,37 +18,60 @@ async function request(url,options){
  if(!response.ok)throw Error(data.detail)
  return data
 }
-let model=null
+let model=null,nativeDownload=false
+const unsupported='Use desktop Chrome with hardware acceleration, or run Ripple locally with Ollama.'
+function ready(){
+ $('enable').hidden=$('setup').hidden=true
+ $('mode').textContent=model.name==='LanguageModel'?'On-device AI':model.name+' · On device'
+ if(current)$('hint').textContent='Ask for an explanation or follow up with “Tell me more”.'
+}
 async function detectAI(){
- let mode
- try{mode=(await request('/status')).mode}catch{}
- if(mode==='Ollama'){
-  $('mode').textContent=mode
-  return mode
+ if(['localhost','127.0.0.1','[::1]'].includes(location.hostname)){
+  try{
+   if((await request('/status')).mode==='Ollama'){
+    $('mode').textContent='Local Ollama'
+    return true
+   }
+  }catch{}
  }
  try{
   const available=await globalThis.LanguageModel?.availability()
-  if(available==='available')model=globalThis.LanguageModel
-  else if(['downloadable','downloading'].includes(available))$('enable').hidden=false
+  if(available==='available'){
+   model=globalThis.LanguageModel
+   ready()
+   return false
+  }
+  nativeDownload=['downloadable','downloading'].includes(available)
  }catch{}
- try{
-  if((await request('/api/answer')).ready)$('cloud').hidden=false
- }catch{}
- $('mode').textContent=model?'On-device AI':!$('cloud').hidden?'OpenAI available':'AI setup needed'
- return null
+ $('enable').hidden=!(nativeDownload||navigator.gpu)
+ $('setup').hidden=false
+ if($('enable').hidden)$('setup').textContent=unsupported
+ $('mode').textContent='On-device AI setup'
+ return false
 }
 const status=detectAI()
 $('enable').onclick=()=>run('Preparing on-device AI…',async()=>{
- const session=await globalThis.LanguageModel.create({
-  monitor(m){m.addEventListener('downloadprogress',e=>{
-   $('state').textContent='Downloading AI model · '+Math.round(100*e.loaded)+'%'
-  })}
- })
- session.destroy()
- model=globalThis.LanguageModel
- $('enable').hidden=true
- $('mode').textContent='On-device AI'
- if(current)$('hint').textContent='Ask a question for a complete explanation based on your PDF.'
+ try{
+  if(nativeDownload){
+   const session=await globalThis.LanguageModel.create({
+    monitor(m){m.addEventListener('downloadprogress',e=>{
+     $('state').textContent='Downloading AI model · '+Math.round(100*e.loaded)+'%'
+    })}
+   })
+   session.destroy()
+   model=globalThis.LanguageModel
+  }else{
+   model=await loadLocalModel(text=>$('state').textContent=text)
+  }
+  ready()
+ }catch{
+  if(nativeDownload&&navigator.gpu){
+   nativeDownload=false
+   $('enable').textContent='Try local WebGPU model'
+   throw Error('The built-in model could not load. Try the alternative download.')
+  }
+  throw Error('Could not load the model. Check your connection and free space. '+unsupported)
+ }
 })
 function clear(){
  if(current){
@@ -58,7 +82,6 @@ function clear(){
  heading.textContent='Ask your PDF'
  $('hint').textContent=initialHint
  $('info').textContent='Text PDFs up to 20 MB'
- $('code').value=''
  $('q').value=''
  $('q').disabled=$('send').disabled=true
  $('clear').hidden=true
@@ -118,9 +141,7 @@ $('file').onchange=e=>{
   $('info').textContent=file.name+'\n'+data.pages+' pages · '+data.chunks+' passages'
   heading.textContent='Your PDF is ready'
   $('hint').textContent=(data.mode==='Ollama'||model)?'Ask a question for an explanation based on this PDF.':
-   !$('cloud').hidden?'Enter your Ripple access code to use OpenAI.':
-   !$('enable').hidden?'Download on-device AI to start asking questions.':
-   'No AI model is connected. Configure OpenAI on Vercel or run Ripple with Ollama.'
+   !$('enable').hidden?'Click Download on-device AI to start asking questions.':unsupported
   $('clear').hidden=false
  })
 }
@@ -138,23 +159,9 @@ document.querySelector('form').onsubmit=e=>{
     body:JSON.stringify({topicId:current.topicId,question,previous:current.previous})
    })
   }else{
-   const code=$('code').value.trim()
-   const cloud=!$('cloud').hidden&&code
-   if(!cloud&&!model)throw Error(!$('cloud').hidden?'Enter your Ripple access code first.':
-    !$('enable').hidden?'Click Download on-device AI first.':'No AI connected. Configure OpenAI on Vercel or start Ollama locally.')
+   if(!model)throw Error($('enable').hidden?unsupported:'Click Download on-device AI first.')
    d=excerpts(current.docs,question,turn)
-   if(d.sources.length&&cloud){
-    if(code.startsWith('sk-'))throw Error('Use a Ripple access code here, never your OpenAI key.')
-    const response=await request('/api/answer',{
-     method:'POST',headers:{'Content-Type':'application/json','x-ripple-code':code},
-     body:JSON.stringify({question,previous:current.previous,passages:d.sources.map(s=>s.text.slice(0,1800))})
-    })
-    d.answer=response.answer
-    $('mode').textContent='OpenAI'
-   }else if(d.sources.length){
-    d=await browserAnswer(question,d,model,()=>{},turn)
-    $('mode').textContent='On-device AI'
-   }
+   if(d.sources.length)d=await browserAnswer(question,d,model,()=>{},turn)
   }
   intro.remove()
   add(log,'p',question).className='mine'

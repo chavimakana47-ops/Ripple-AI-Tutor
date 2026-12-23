@@ -27,22 +27,12 @@ Both models use the instructions in public/answers.js. Give the direct answer fi
 
 GET /images/:topicId returns metadata for pages with embedded image objects. The interface omits source links, page previews and passages. Scanned text needs OCR first.
 
-## Vercel and on-device answers
+## Free browser mode on Vercel
 
-Use the repository root, Other preset, no build command and public as output. Keep api/answer.js in the repository root alongside public/. PDF.js reads the PDF in the browser. The app sends only text for model inference when you choose cloud mode.
+Publish public/ as a static directory using the Other preset. No server function, paid inference, keys or environment variables are required. A compatible browser can use its built-in AI. Otherwise click Download on-device AI to load WebLLM and a 3B instruction model via WebGPU. This can transfer several GB and requires sufficient memory and storage. Browser cache eviction can require another download. The site fetches model assets and runtime code from external hosts, but processes questions and PDFs locally.
 
-1. For local generation on a compatible browser, select Download on-device AI if prompted. No OpenAI key is needed.
-2. For cloud generation, add OPENAI_API_KEY and RIPPLE_ACCESS_CODE to the Vercel project's Production environment variables. Use a unique random ASCII access code of at least 12 characters, different from the API key. Keep both values out of Git. Redeploy after setting them.
-3. Enter the access code in Ripple to enable OpenAI. Never paste your API key into the site. Anyone with the code can consume your API quota. For a public service add user authentication and per-user limits. API usage may cost money.
-4. After upload, ask a question. In cloud mode, Vercel forwards the question, relevant PDF text and follow-up context to OpenAI (gpt-4.1-mini). The access code stays at the Vercel endpoint. A browser without a code uses on-device generation if available. The UI never substitutes extracted paragraphs for missing AI.
-5. The app retries once if a generated answer duplicates a long word sequence or a full sentence of six or more words. This is a heuristic. Technical terms, numbers and short phrases can overlap. Model mistakes and retrieval misses are possible.
-
-Clearing or replacing the document resets chat context. In server mode this does not delete the saved index. Local server mode uses Ollama by default.
+Use the localhost setup above if the browser lacks support. The model writes an explanation from the relevant passages. If it repeats a long sequence or a complete sentence of six or more words, Ripple tries one rewrite. An unavailable model produces a setup message instead of copying text. Small models can still miss details or make mistakes. Clear or replace the PDF to reset the topic.
 
 ## Tests
 
-Run node --test to check document isolation, retrieval, chunk boundaries, HTTP handlers and the simulated model exchange. Answers can miss paraphrases. Review the page links for context.
-
-## Render preview
-
-Deploy this repository as a Blueprint using render.yaml. The container uses browser AI by default. It runs independently of the Ollama service on your computer. The preview has no authentication. Use only non-sensitive demo PDFs. Anyone with a topic ID can query that document. Files in data/ may disappear on restart. Keep the local setup above for generated answers.
+Run node --test to check document isolation, retrieval, chunk boundaries, HTTP handlers and the simulated model exchange. Answers can miss paraphrases.

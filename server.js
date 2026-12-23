@@ -99,7 +99,7 @@ export function tutor({offline=process.env.OFFLINE==='1',dir='data',call=ollama}
  }
  return {upload,chat,images:id=>load(id).images,mode}
 }
-const assets={'/words.js':'words.js','/answers.js':'answers.js','/':'index.html','/app.js':'app.js','/search.js':'search.js',
+const assets={'/local-model.js':'local-model.js','/words.js':'words.js','/answers.js':'answers.js','/':'index.html','/app.js':'app.js','/search.js':'search.js',
  '/vendor/build/pdf.min.mjs':'vendor/build/pdf.min.mjs',
  '/vendor/build/pdf.worker.min.mjs':'vendor/build/pdf.worker.min.mjs'}
 export function handler(api){

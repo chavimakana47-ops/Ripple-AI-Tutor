@@ -125,7 +125,6 @@ test('chat contains no source controls or page thumbnails',()=>{
  assert.doesNotMatch(readFileSync('public/app.js','utf8'),/View source|showPage|createObjectURL|add\(reply,'details'/)
 })
 import {generate} from './public/answers.js'
-import cloud from './api/answer.js'
 test('copied answers are rewritten or rejected, never shown as a fallback',async()=>{
  const text='The lens of the eye focuses light onto the retina.'
  let n=0
@@ -134,25 +133,30 @@ test('copied answers are rewritten or rejected, never shown as a fallback',async
  assert.match(output,/incoming/)
  await assert.rejects(generate('What does the lens do?',[{text}],{},async()=>text),/repeating/)
 })
-test('cloud endpoint protects the key, requests synthesis and handles quota failures',async t=>{
- const old={...process.env}
- t.after(()=>{for(const key of ['OPENAI_API_KEY','RIPPLE_ACCESS_CODE'])if(old[key]===undefined)delete process.env[key];else process.env[key]=old[key]})
- process.env.OPENAI_API_KEY='fake-test-key'
- process.env.RIPPLE_ACCESS_CODE='demo-only-test-code'
- const req={method:'POST',headers:{'content-type':'application/json'},body:{question:'What is the eye?',passages:['The eye is a sense organ. It detects light.']}}
- const res={setHeader(){},status(code){this.code=code;return this},json(x){return x}}
- const mock=t.mock.method(globalThis,'fetch',async(url,opts)=>{
-  assert.equal(opts.headers.Authorization,'Bearer fake-test-key')
-  assert.match(opts.body,/fresh explanation/)
-  return Response.json({choices:[{finish_reason:'stop',message:{content:'Your eye senses light so you can see.'}}]})
- })
- await cloud(req,res)
- assert.equal(res.code,403)
- assert.equal(mock.mock.callCount(),0)
- req.headers['x-ripple-code']=process.env.RIPPLE_ACCESS_CODE
- assert.deepEqual(await cloud(req,res),{answer:'Your eye senses light so you can see.'})
- mock.mock.mockImplementation(async()=>new Response(null,{status:429}))
- const failure=await cloud(req,res)
- assert.equal(res.code,429)
- assert.equal(failure.answer,undefined)
+import {loadLocalModel} from './public/local-model.js'
+test('browser model generates locally using selected evidence and prior subject',async()=>{
+ const id='Llama-3.2-3B-Instruct-q4f32_1-MLC'
+ let messages
+ const model=await loadLocalModel(()=>{},async()=>({
+  prebuiltAppConfig:{model_list:[{model_id:id}]},
+  CreateMLCEngine:async name=>{
+   assert.equal(name,id)
+   return {chat:{completions:{create:async opts=>{
+    messages=opts.messages
+    return {choices:[{finish_reason:'stop',message:{content:'The retina turns light into signals that the brain can interpret.'}}]}
+   }}}}
+  }
+ }))
+ const docs=chunks(['The human eye is sensitive to light and contains a lens.','The lens focuses light on the retina, where nerve signals are produced.'])
+ const q='Tell me more about it'
+ const turn=resolveTurn(q,{topic:'what is human eye',answer:'The eye lets you see.'})
+ const result=await browserAnswer(q,excerpts(docs,q,turn),model,()=>{},turn)
+ assert.match(result.answer,/retina/)
+ const input=JSON.parse(messages[1].content)
+ assert.equal(input.topic,'what is human eye')
+ assert.match(input.passages[1],/nerve signals/)
+})
+test('site has no cloud credential prompts or hosted generation requests',()=>{
+ const code=['app.js','index.html','answers.js','local-model.js'].map(f=>readFileSync('public/'+f,'utf8')).join(' ')
+ assert.doesNotMatch(code,/api\/answer|access code|api[_ ]key|api\.openai\.com/i)
 })

@@ -46,7 +46,7 @@ test('Ollama contract and early refusal with a stub',async t=>{
  const api=setup(t,{offline:false,call:async(route,body)=>{
   calls.push(route)
   if(route==='embed')return {embeddings:body.input.map(s=>/gravity/i.test(s)?[1,0]:[0,1])}
-  assert.equal(JSON.parse(body.messages[1].content).passages.length,4)
+  assert.deepEqual(JSON.parse(body.messages[1].content).passages,['Gravity attracts masses'])
   return {message:{content:'Gravity attracts masses [p. 4].'}}
  }})
  const {topicId}=await api.upload(pdf)
@@ -83,4 +83,26 @@ test('chunk boundaries',()=>{
   assert.equal(a[1].text.split(' ')[0],String(size*.8))
   assert.ok(a.at(-2).text.endsWith('799'))
  }
+})
+import {browserAnswer,cleanAnswer} from './public/answers.js'
+test('answers a definition with one sentence and keeps the source separate',()=>{
+ const docs=chunks(['Page 1 Biology is a science. Photosynthesis is the process plants use to convert light into chemical energy. Water is essential.'])
+ const r=excerpts(docs,'What is photosynthesis?')
+ assert.equal(r.answer,'Photosynthesis is the process plants use to convert light into chemical energy.')
+ assert.equal(r.sources[0].text,docs[0].text)
+ assert.equal(cleanAnswer('Plants use light. [p. 2]'),'Plants use light.')
+})
+test('browser generation receives PDF text without page labels and releases the model',async()=>{
+ let closed=false
+ const input=excerpts(chunks(['Gravity attracts masses. The planet has a moon.']),'What is gravity?')
+ const model={create:async({initialPrompts})=>{
+  assert.match(initialPrompts[0].content,/only facts/)
+  return {prompt:async text=>{
+   assert.deepEqual(JSON.parse(text).passages,[input.sources[0].text])
+   return 'Gravity pulls masses together.'
+  },destroy(){closed=true}}
+ }}
+ assert.equal((await browserAnswer('What is gravity?',input,model)).answer,'Gravity pulls masses together.')
+ assert.ok(closed)
+ assert.match(cleanAnswer('UNKNOWN'),/couldn.t find/)
 })

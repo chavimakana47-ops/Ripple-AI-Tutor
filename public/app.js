@@ -1,3 +1,4 @@
+import {browserAnswer} from './answers.js'
 import {chunks,excerpts} from './search.js'
 const $=id=>document.getElementById(id)
 const log=$('log'), intro=$('intro'), heading=intro.querySelector('h1')
@@ -15,13 +16,36 @@ async function request(url,options){
  if(!response.ok)throw Error(data.detail)
  return data
 }
+let model=null
 const status=request('/status').then(({mode})=>{
  if(!mode)throw Error()
  $('mode').textContent=mode
  return mode
-}).catch(()=>{
- $('mode').textContent='In-browser PDF search'
+}).catch(async()=>{
+ $('mode').textContent='Short extracts'
+ try{
+  const available=await globalThis.LanguageModel?.availability()
+  if(available==='available'){
+   model=globalThis.LanguageModel
+   $('mode').textContent='On-device AI'
+  }else if(['downloadable','downloading'].includes(available)){
+   $('enable').hidden=false
+  }
+ }catch{}
+
  return null
+})
+$('enable').onclick=()=>run('Preparing on-device AI…',async()=>{
+ const session=await globalThis.LanguageModel.create({
+  monitor(m){m.addEventListener('downloadprogress',e=>{
+   $('state').textContent='Downloading AI model · '+Math.round(100*e.loaded)+'%'
+  })}
+ })
+ session.destroy()
+ model=globalThis.LanguageModel
+ $('enable').hidden=true
+ $('mode').textContent='On-device AI'
+ if(current)$('hint').textContent='Ask a question for a short explanation based on your PDF.'
 })
 function clear(){
  if(current){
@@ -91,18 +115,19 @@ $('file').onchange=e=>{
   current={...data,file,url:URL.createObjectURL(file)}
   $('info').textContent=file.name+'\n'+data.pages+' pages · '+data.chunks+' passages'
   heading.textContent='Your PDF is ready'
-  $('hint').textContent=data.mode==='Ollama'?'Ask a question for an explanation based on this PDF.':'Search this PDF with a question. Results show original passages and page links.'
+  $('hint').textContent=(data.mode==='Ollama'||model)?'Ask a question for an explanation based on this PDF.':'Ask a specific question. Ripple will find a short answer in the text.'
   $('clear').hidden=false
  })
 }
 async function showPage(reply,num){
+ const doc=current
  const link=add(reply,'a','Open source · page '+num)
- link.href=current.url+'#page='+num
+ link.href=doc.url+'#page='+num
  link.target='_blank'
  link.rel='noopener'
  try{
-  current.pdf??=await openPDF(current.file)
-  const page=await current.pdf.getPage(num)
+  doc.pdf??=await openPDF(doc.file)
+  const page=await doc.pdf.getPage(num)
   const {OPS}=await import('./vendor/build/pdf.min.mjs')
   const ops=await page.getOperatorList()
   if(!ops.fnArray.some(op=>[OPS.paintImageXObject,OPS.paintInlineImageXObject,OPS.constructPath].includes(op)))return
@@ -126,19 +151,32 @@ document.querySelector('form').onsubmit=e=>{
   intro.remove()
   add(log,'p',question).className='mine'
   log.scrollTop=log.scrollHeight
-  const d=current.docs?excerpts(current.docs,question):await request('/chat',{
+  let d=current.docs?excerpts(current.docs,question):await request('/chat',{
    method:'POST',headers:{'Content-Type':'application/json'},
    body:JSON.stringify({topicId:current.topicId,question})
   })
+  if(current.docs&&model&&d.sources.length){
+   $('state').textContent='Writing your answer…'
+   try{
+    d=await browserAnswer(question,d,model,()=>{})
+    $('mode').textContent='On-device AI'
+   }catch{
+    $('mode').textContent='AI unavailable · Short extracts'
+   }
+  }
   $('q').value=''
   const reply=add(log,'div','')
-  add(reply,'small',d.mode==='Document excerpts'?'PDF EXCERPT':'RIPPLE')
   add(reply,'p',d.answer)
   if(d.sources.length){
    const details=add(reply,'details','')
-   add(details,'summary','View passages · p. '+[...new Set(d.sources.map(s=>s.page))].join(', '))
-   for(const s of d.sources)add(details,'p','Page '+s.page+' · '+s.text)
-   await showPage(reply,d.sources[0].page)
+   add(details,'summary','View source')
+   const file=current
+   details.ontoggle=()=>{
+    if(!details.open||current!==file)return
+    details.ontoggle=null
+    for(const s of d.sources)add(details,'p','Page '+s.page+' · '+s.text)
+    showPage(details,d.sources[0].page)
+   }
   }
   reply.scrollIntoView({block:'nearest'})
  })

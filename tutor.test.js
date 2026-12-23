@@ -41,11 +41,11 @@ test('different files cannot supply each other’s answers',async t=>{
  assert.equal(excerpts(chunks(['Rivers','Queues use FIFO']),'What is FIFO?').sources[0].page,2)
  assert.deepEqual(excerpts(chunks(['Rivers']),'What is FIFO?').sources,[])
 })
-test('Ollama contract and early refusal with a stub',async t=>{
+test('Ollama contract, injection refusal and semantic filtering with a stub',async t=>{
  const calls=[]
  const api=setup(t,{offline:false,call:async(route,body)=>{
   calls.push(route)
-  if(route==='embed')return {embeddings:body.input.map(s=>/gravity/i.test(s)?[1,0]:[0,1])}
+  if(route==='embed')return {embeddings:body.input.map(s=>/gravity/i.test(s)?[1,0,0]:/football/i.test(s)?[0,0,1]:[0,1,0])}
   assert.deepEqual(JSON.parse(body.messages[1].content).passages,['Gravity attracts masses'])
   return {message:{content:'Gravity attracts masses [p. 4].'}}
  }})
@@ -54,7 +54,7 @@ test('Ollama contract and early refusal with a stub',async t=>{
   assert.equal((await api.chat({topicId,question})).sources.length,0)
  }
  assert.equal((await api.chat({topicId,question:'What is gravity?'})).image,null)
- assert.deepEqual(calls,['embed','embed','chat'])
+ assert.deepEqual(calls,['embed','embed','embed','chat'])
 })
 test('HTTP multipart, metadata, chat and errors',async t=>{
  const serve=handler(setup(t))
@@ -80,7 +80,7 @@ test('chunk boundaries',()=>{
  for(const size of [100,220,400]){
   const a=chunks([Array.from({length:800},(_,i)=>i).join(' '),'','last page'],size)
   assert.equal(a.at(-1).page,3)
-  assert.equal(a[1].text.split(' ')[0],String(size*.8))
+  assert.equal(a.slice(0,-1).map(d=>d.text).join(' '),Array.from({length:800},(_,i)=>i).join(' '))
   assert.ok(a.at(-2).text.endsWith('799'))
  }
 })
@@ -159,4 +159,48 @@ test('browser model generates locally using selected evidence and prior subject'
 test('site has no cloud credential prompts or hosted generation requests',()=>{
  const code=['app.js','index.html','answers.js','local-model.js'].map(f=>readFileSync('public/'+f,'utf8')).join(' ')
  assert.doesNotMatch(code,/api\/answer|access code|api[_ ]key|api\.openai\.com/i)
+})
+
+import {pageText} from './public/document.js'
+test('browser extraction recovers a heading, reading order and paragraph gap',()=>{
+ const run=(str,y,height=10)=>({str,transform:[1,0,0,1,10,y],height})
+ const text=pageText([run('Human vision',120,18),run('The iris',95),run('controls light.',95),run('It adjusts the pupil.',82),run('The retina senses light.',50)])
+ assert.match(text,/# Human vision/)
+ assert.match(text,/The iris controls light\.\nIt adjusts the pupil\.\n\nThe retina/)
+ assert.equal(chunks([text])[0].section,'Human vision')
+})
+test('page breaks, line hyphens and adjacent headings preserve the explanation',()=>{
+ const docs=chunks(['10.1 THE HUMAN EYE\nThe eye receives light through the cor-\n12',
+ '13\nnea and focuses it on the retina.\n\nIt sends signals to the brain.\n10.2 GLASS PRISMS\nMeasure the angle of deviation.'])
+ const result=excerpts(docs,'Explain the human eye')
+ assert.equal(result.sources[0].endPage,2)
+ const input=JSON.parse(modelInput('Explain the human eye',result.sources))
+ assert.match(input.passages.join(' '),/cornea and focuses/)
+ assert.match(input.passages.join(' '),/signals to the brain/)
+ assert.doesNotMatch(input.passages.join(' '),/PRISMS|deviation/)
+})
+test('retrieve an antecedent and a consequence on either side of the key sentence',()=>{
+ const docs=chunks(['# Energy\nCells need a continuous supply of energy. Energy is released through cellular respiration. It supports movement and repair.'],7)
+ const result=excerpts(docs,'What is cellular respiration?')
+ assert.equal(result.sources.length,3)
+ assert.match(result.sources[0].text,/Cells need/)
+ assert.match(result.sources[2].text,/movement and repair/)
+})
+test('a key sentence beyond the former character cutoff reaches the model intact',()=>{
+ const paragraph='Bioluminescence '.repeat(100)+'occurs when a chemical reaction produces light.'
+ const docs=chunks([paragraph])
+ assert.match(JSON.parse(modelInput('What is bioluminescence?',docs)).passages[0],/produces light\.$/)
+})
+test('semantic similarity can retrieve a paraphrase without shared keywords',()=>{
+ const docs=chunks(['Plants convert sunlight into sugars.','A triangle has three sides.'])
+ assert.equal(excerpts(docs,'How does photosynthesis work?',undefined,[.88,.09]).sources[0].page,1)
+ assert.deepEqual(excerpts(docs,'Where is the moon?',undefined,[.15,.1]).sources,[])
+})
+test('a real two-page PDF retains a split explanation through pypdf',async t=>{
+ const api=setup(t)
+ const file=fixture(['The retina converts incoming light into','electrical signals that travel to the brain.'])
+ const {topicId}=await api.upload(file)
+ const {sources}=await api.chat({topicId,question:'What does the retina do?'})
+ assert.match(sources[0].text,/light into electrical signals/)
+ assert.equal(sources[0].endPage,2)
 })

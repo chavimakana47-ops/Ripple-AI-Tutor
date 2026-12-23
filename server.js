@@ -1,11 +1,12 @@
-import {resolveTurn,instructions,generate,overview,overviewSources} from './public/answers.js'
+import {contextText} from './public/document.js'
+import {resolveTurn,instructions,generate,overview} from './public/answers.js'
 import http from 'node:http'
 import {readFileSync, mkdirSync, writeFileSync, renameSync, existsSync} from 'node:fs'
 import {createHash,randomUUID} from 'node:crypto'
 import {execFile} from 'node:child_process'
 import {pathToFileURL} from 'node:url'
 
-import {unsafe,refusal,chunks,coverage,lexicalScore} from './public/search.js'
+import {unsafe,refusal,chunks,coverage,excerpts} from './public/search.js'
 export {chunks}
 const limit=20*1024*1024
 const fail=(status,message)=>{throw Object.assign(new Error(message),{status})}
@@ -40,7 +41,7 @@ export function tutor({offline=process.env.OFFLINE==='1',dir='data',call=ollama}
   if(file.size>limit)fail(413,'Maximum PDF size is 20 MB')
   const bytes=Buffer.from(await file.arrayBuffer())
   if(bytes.toString('ascii',0,5)!=='%PDF-')fail(400,'Invalid PDF header')
-  const topicId=createHash('sha256').update(mode+'pdf-v2').update(bytes).digest('hex')
+  const topicId=createHash('sha256').update(mode+'pdf-v3').update(bytes).digest('hex')
   const path=dir+'/'+topicId+'.json'
   if(!existsSync(path)){
    const pages=await new Promise((resolve,reject)=>{
@@ -55,9 +56,9 @@ export function tutor({offline=process.env.OFFLINE==='1',dir='data',call=ollama}
    const images=pages.flatMap((p,i)=>p.illustrated?[{page:i+1,title:'Illustrated page '+(i+1),description:p.text.slice(0,220)}]:[])
    if(!docs.length)fail(422,'No text found. Run OCR on scanned pages first.')
    if(docs.length>600)fail(413,'Please upload a shorter document')
-   const vectors=offline?[]:await embed(docs.map(d=>d.text),call)
+   const vectors=offline?[]:await embed(docs.map(contextText),call)
    const temp=path+randomUUID()
-   writeFileSync(temp,JSON.stringify({version:2,mode,pages:pages.length,docs,vectors,images}))
+   writeFileSync(temp,JSON.stringify({version:3,mode,pages:pages.length,docs,vectors,images}))
    renameSync(temp,path)
   }
   const db=load(topicId)
@@ -68,7 +69,7 @@ export function tutor({offline=process.env.OFFLINE==='1',dir='data',call=ollama}
   const path=dir+'/'+id+'.json'
   if(!existsSync(path))fail(404,'Upload the PDF first')
   const db=JSON.parse(readFileSync(path))
-  if(db.version!==2||db.mode!==mode)fail(404,'Upload again in this mode')
+  if(db.version!==3||db.mode!==mode)fail(404,'Upload again in this mode')
   return db
  }
  async function chat({topicId,question,previous}){
@@ -79,14 +80,11 @@ export function tutor({offline=process.env.OFFLINE==='1',dir='data',call=ollama}
   const turn=resolveTurn(q,previous)
   const ratio=coverage(turn.query)
   const summarize=overview(turn.topic)
-  if(!summarize&&!db.docs.some(d=>ratio(d.text)>0))return refusal
-  const v=offline?null:(await embed([turn.query],call,true))[0]
-  const ranked=db.docs.map((d,i)=>{
-   const lexical=lexicalScore(d,ratio),semantic=v?cosine(v,db.vectors[i]):0
-   return {...d,score:v ? .7*semantic+.3*lexical:lexical}
-  }).sort((a,b)=>b.score-a.score).slice(0,4)
-  if(!summarize&&ranked[0].score<(offline ? .3:.33))return refusal
-  const sources=summarize?overviewSources(db.docs):ranked.filter(d=>d.score>0)
+  if(offline&&!summarize&&!db.docs.some(d=>ratio(contextText(d))>0))return refusal
+  const v=offline||summarize?null:(await embed([turn.query],call,true))[0]
+  const ranked=excerpts(db.docs,q,turn,v?db.vectors.map(vec=>cosine(v,vec)):null)
+  const {sources}=ranked
+  if(!sources.length)return refusal
   if(offline)return {sources,mode}
   const answer=await generate(q,sources,turn,async input=>{
    const result=await call('chat',{model:'llama3.2:3b',stream:false,options:{temperature:0.25,num_predict:500},messages:[
@@ -95,11 +93,11 @@ export function tutor({offline=process.env.OFFLINE==='1',dir='data',call=ollama}
    return result.message?.content
   })
   if(answer===refusal.answer)return refusal
-  return {answer,image:db.images.find(m=>m.page===sources[0].page)||null,sources,debug:{top_score:ranked[0].score},mode}
+  return {answer,image:db.images.find(m=>m.page===(ranked.top||sources[0]).page)||null,sources,debug:{top_score:ranked.score},mode}
  }
  return {upload,chat,images:id=>load(id).images,mode}
 }
-const assets={'/local-model.js':'local-model.js','/words.js':'words.js','/answers.js':'answers.js','/':'index.html','/app.js':'app.js','/search.js':'search.js',
+const assets={'/document.js':'document.js','/local-model.js':'local-model.js','/words.js':'words.js','/answers.js':'answers.js','/':'index.html','/app.js':'app.js','/search.js':'search.js',
  '/vendor/build/pdf.min.mjs':'vendor/build/pdf.min.mjs',
  '/vendor/build/pdf.worker.min.mjs':'vendor/build/pdf.worker.min.mjs'}
 export function handler(api){

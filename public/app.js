@@ -1,3 +1,4 @@
+import {pageText} from './document.js'
 import {loadLocalModel} from './local-model.js'
 import {refusal} from './words.js'
 import {browserAnswer,resolveTurn} from './answers.js'
@@ -11,6 +12,21 @@ function add(parent,tag,text){
  el.textContent=text
  parent.append(el)
  return el
+}
+function renderAnswer(parent,text){
+ parent.className='explanation'
+ let list
+ for(const line of text.split(/\n+/).map(s=>s.trim()).filter(Boolean)){
+  const item=line.match(/^(?:(\d+)[.)]|[-•*])\s+(.+)$/)
+  if(!item){
+   list=null
+   add(parent,'p',line)
+  }else{
+   const tag=item[1]?'ol':'ul'
+   if(list?.localName!==tag)list=add(parent,tag,'')
+   add(list,'li',item[2])
+  }
+ }
 }
 async function request(url,options){
  const response=await fetch(url,options)
@@ -120,7 +136,7 @@ async function indexFile(file){
   for(let i=1;i<=pdf.numPages;i++){
    const page=await pdf.getPage(i)
    const {items}=await page.getTextContent()
-   pages.push(items.map(item=>item.str).join(' '))
+   pages.push(pageText(items))
    page.cleanup()
   }
   const docs=chunks(pages)
@@ -167,7 +183,7 @@ document.querySelector('form').onsubmit=e=>{
   add(log,'p',question).className='mine'
   $('q').value=''
   const reply=add(log,'div','')
-  add(reply,'p',d.answer)
+  renderAnswer(reply,d.answer)
   if(d.sources.length&&d.answer!==refusal.answer&&!d.answer.startsWith('I couldn’t find'))current.previous={topic:turn.topic,answer:turn.expand?(turn.previous+' '+d.answer).slice(-2600):d.answer.slice(-2600)}
   reply.scrollIntoView({block:'nearest'})
  })

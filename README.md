@@ -27,9 +27,17 @@ Both models use the instructions in public/answers.js. Give the direct answer fi
 
 GET /images/:topicId returns metadata for pages with embedded image objects. The interface omits source links, page previews and passages. Scanned text needs OCR first.
 
-## Static deployment
+## Vercel and on-device answers
 
-Serve public/ at the site root with no build command. If /status is unavailable, PDF.js reads the file in the browser and search ranks matching sentences. Compatible browsers can use the built-in LanguageModel API to generate an answer locally. If the model requires installation, click Download on-device AI. Otherwise the app combines nearby matching sentences without paraphrasing. No external model API key is needed. Use a current browser. Clearing or replacing the document resets the conversation. In server mode this does not delete the saved index. The local server supports generated answers through Ollama.
+Use the repository root, Other preset, no build command and public as output. Keep api/answer.js in the repository root alongside public/. PDF.js reads the PDF in the browser. The app sends only text for model inference when you choose cloud mode.
+
+1. For local generation on a compatible browser, select Download on-device AI if prompted. No OpenAI key is needed.
+2. For cloud generation, add OPENAI_API_KEY and RIPPLE_ACCESS_CODE to the Vercel project's Production environment variables. Use a unique random ASCII access code of at least 12 characters, different from the API key. Keep both values out of Git. Redeploy after setting them.
+3. Enter the access code in Ripple to enable OpenAI. Never paste your API key into the site. Anyone with the code can consume your API quota. For a public service add user authentication and per-user limits. API usage may cost money.
+4. After upload, ask a question. In cloud mode, Vercel forwards the question, relevant PDF text and follow-up context to OpenAI (gpt-4.1-mini). The access code stays at the Vercel endpoint. A browser without a code uses on-device generation if available. The UI never substitutes extracted paragraphs for missing AI.
+5. The app retries once if a generated answer duplicates a long word sequence or a full sentence of six or more words. This is a heuristic. Technical terms, numbers and short phrases can overlap. Model mistakes and retrieval misses are possible.
+
+Clearing or replacing the document resets chat context. In server mode this does not delete the saved index. Local server mode uses Ollama by default.
 
 ## Tests
 
@@ -37,4 +45,4 @@ Run node --test to check document isolation, retrieval, chunk boundaries, HTTP h
 
 ## Render preview
 
-Deploy this repository as a Blueprint using render.yaml. The container serves document excerpts by default. It runs independently of the Ollama service on your computer. The preview has no authentication. Use only non-sensitive demo PDFs. Anyone with a topic ID can query that document. Files in data/ may disappear on restart. Keep the local setup above for generated answers.
+Deploy this repository as a Blueprint using render.yaml. The container uses browser AI by default. It runs independently of the Ollama service on your computer. The preview has no authentication. Use only non-sensitive demo PDFs. Anyone with a topic ID can query that document. Files in data/ may disappear on restart. Keep the local setup above for generated answers.

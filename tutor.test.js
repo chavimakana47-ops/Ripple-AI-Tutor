@@ -85,10 +85,10 @@ test('chunk boundaries',()=>{
  }
 })
 import {browserAnswer,cleanAnswer} from './public/answers.js'
-test('answers a definition with one sentence and keeps the source separate',()=>{
+test('retrieval never returns a passage as the answer',()=>{
  const docs=chunks(['Page 1 Biology is a science. Photosynthesis is the process plants use to convert light into chemical energy. Water is essential.'])
  const r=excerpts(docs,'What is photosynthesis?')
- assert.equal(r.answer,'Photosynthesis is the process plants use to convert light into chemical energy.')
+ assert.equal(r.answer,undefined)
  assert.equal(r.sources[0].text,docs[0].text)
  assert.equal(cleanAnswer('Plants use light. [p. 2]'),'Plants use light.')
 })
@@ -110,17 +110,49 @@ import {resolveTurn,modelInput} from './public/answers.js'
 test('answer and follow-up use the same subject, without headings or irrelevant activities',()=>{
  const docs=chunks(['10.1 THE HUMAN EYE The human eye is one of the most valuable and sensitive sense organs. It enables us to see objects around us. Light enters the eye through the cornea. The iris controls how much light passes through the pupil. The lens focuses light on the retina. The retina converts light into electrical signals. The optic nerve carries these signals to the brain.','n Fix two more pins, at points R and S, such that they are parallel.'])
  const topic='what is human eye',q='tell me more about it'
- const {answer}=excerpts(docs,topic)
+ const answer='The eye uses light to let you see objects.'
  assert.match(answer,/see objects/)
  assert.doesNotMatch(answer,/10\.1|THE HUMAN EYE/)
  const turn=resolveTurn(q,{topic,answer})
  const next=excerpts(docs,q,turn)
- assert.match(next.answer,/retina/)
- assert.doesNotMatch(next.answer,/pins|valuable/)
+ assert.match(next.sources[0].text,/retina/)
+ assert.equal(next.answer,undefined)
  assert.doesNotMatch(modelInput(q,next.sources,turn),/pins/)
  assert.equal(resolveTurn('What is refraction?',{topic,answer}).topic,'What is refraction?')
  assert.equal(excerpts(docs,q).sources.length,0)
 })
 test('chat contains no source controls or page thumbnails',()=>{
  assert.doesNotMatch(readFileSync('public/app.js','utf8'),/View source|showPage|createObjectURL|add\(reply,'details'/)
+})
+import {generate} from './public/answers.js'
+import cloud from './api/answer.js'
+test('copied answers are rewritten or rejected, never shown as a fallback',async()=>{
+ const text='The lens of the eye focuses light onto the retina.'
+ let n=0
+ const output=await generate('What does the lens do?',[{text}],{},async()=>++n===1?text:'It directs incoming light to form a focused image on the retina.')
+ assert.equal(n,2)
+ assert.match(output,/incoming/)
+ await assert.rejects(generate('What does the lens do?',[{text}],{},async()=>text),/repeating/)
+})
+test('cloud endpoint protects the key, requests synthesis and handles quota failures',async t=>{
+ const old={...process.env}
+ t.after(()=>{for(const key of ['OPENAI_API_KEY','RIPPLE_ACCESS_CODE'])if(old[key]===undefined)delete process.env[key];else process.env[key]=old[key]})
+ process.env.OPENAI_API_KEY='fake-test-key'
+ process.env.RIPPLE_ACCESS_CODE='demo-only-test-code'
+ const req={method:'POST',headers:{'content-type':'application/json'},body:{question:'What is the eye?',passages:['The eye is a sense organ. It detects light.']}}
+ const res={setHeader(){},status(code){this.code=code;return this},json(x){return x}}
+ const mock=t.mock.method(globalThis,'fetch',async(url,opts)=>{
+  assert.equal(opts.headers.Authorization,'Bearer fake-test-key')
+  assert.match(opts.body,/fresh explanation/)
+  return Response.json({choices:[{finish_reason:'stop',message:{content:'Your eye senses light so you can see.'}}]})
+ })
+ await cloud(req,res)
+ assert.equal(res.code,403)
+ assert.equal(mock.mock.callCount(),0)
+ req.headers['x-ripple-code']=process.env.RIPPLE_ACCESS_CODE
+ assert.deepEqual(await cloud(req,res),{answer:'Your eye senses light so you can see.'})
+ mock.mock.mockImplementation(async()=>new Response(null,{status:429}))
+ const failure=await cloud(req,res)
+ assert.equal(res.code,429)
+ assert.equal(failure.answer,undefined)
 })

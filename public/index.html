@@ -6,7 +6,10 @@
 @media(max-width:720px){main,header{padding:10px;gap:12px}main{flex-direction:column}aside{width:auto}section{height:70dvh;flex:none}article,section{padding:14px}.upload{display:inline-block;width:auto;font-size:14px;padding:8px}aside h2{display:none}#info{margin:4px}aside a{display:block}}
 </style>
 <header><strong><span>◉</span> Ripple</strong><small id="mode">PDF tutor</small></header>
-<main><aside><article><h2>Your document</h2><label class="upload">＋ Upload PDF<input hidden id="file" type="file" accept=".pdf"></label><button id="clear" hidden style="margin-top:12px;width:100%">Clear document</button><button hidden id="enable" style="width:100%;margin-top:12px">Download on-device AI</button><p id="info">Text PDFs up to 20 MB</p></article></aside>
+<main><aside><article><h2>Your document</h2><label class="upload">＋ Upload PDF<input hidden id="file" type="file" accept=".pdf"></label><button id="clear" hidden style="margin-top:12px;width:100%">Clear document</button><button hidden id="enable" style="width:100%;margin-top:12px">Download on-device AI</button><div id="cloud" hidden style="margin-top:16px">
+<label for="code">OpenAI explanations</label>
+<input id="code" style="width:100%;margin:8px 0" type="password" autocomplete="off" placeholder="Ripple access code">
+<small>Enter your site access code to send questions, recent context and relevant PDF text to OpenAI. Never enter an API key here.</small></div><p id="info">Text PDFs up to 20 MB</p></article></aside>
 <section><div id="log" aria-live="polite"><div id="intro"><small>STUDY WITH RIPPLE</small><h1>Ask your PDF</h1><p id="hint">Upload a textbook, paper or set of notes. Ask a question, then follow up to explore the topic in more detail.</p></div></div>
 <small id="state" role="status"></small><form><input disabled id="q" required maxlength="500" placeholder="Ask about your PDF…" aria-label="Question"><button id="send" disabled>Send ↑</button></form></section></main>
 <script type="module" src="/app.js"></script></html>

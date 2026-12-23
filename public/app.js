@@ -18,24 +18,25 @@ async function request(url,options){
  return data
 }
 let model=null
-const status=request('/status').then(({mode})=>{
- if(!mode)throw Error()
- $('mode').textContent=mode
- return mode
-}).catch(async()=>{
- $('mode').textContent='PDF search'
+async function detectAI(){
+ let mode
+ try{mode=(await request('/status')).mode}catch{}
+ if(mode==='Ollama'){
+  $('mode').textContent=mode
+  return mode
+ }
  try{
   const available=await globalThis.LanguageModel?.availability()
-  if(available==='available'){
-   model=globalThis.LanguageModel
-   $('mode').textContent='On-device AI'
-  }else if(['downloadable','downloading'].includes(available)){
-   $('enable').hidden=false
-  }
+  if(available==='available')model=globalThis.LanguageModel
+  else if(['downloadable','downloading'].includes(available))$('enable').hidden=false
  }catch{}
-
+ try{
+  if((await request('/api/answer')).ready)$('cloud').hidden=false
+ }catch{}
+ $('mode').textContent=model?'On-device AI':!$('cloud').hidden?'OpenAI available':'AI setup needed'
  return null
-})
+}
+const status=detectAI()
 $('enable').onclick=()=>run('Preparing on-device AI…',async()=>{
  const session=await globalThis.LanguageModel.create({
   monitor(m){m.addEventListener('downloadprogress',e=>{
@@ -57,6 +58,7 @@ function clear(){
  heading.textContent='Ask your PDF'
  $('hint').textContent=initialHint
  $('info').textContent='Text PDFs up to 20 MB'
+ $('code').value=''
  $('q').value=''
  $('q').disabled=$('send').disabled=true
  $('clear').hidden=true
@@ -115,7 +117,10 @@ $('file').onchange=e=>{
   current=data
   $('info').textContent=file.name+'\n'+data.pages+' pages · '+data.chunks+' passages'
   heading.textContent='Your PDF is ready'
-  $('hint').textContent=(data.mode==='Ollama'||model)?'Ask a question for an explanation based on this PDF.':'Ask a question or follow up with “Tell me more”.'
+  $('hint').textContent=(data.mode==='Ollama'||model)?'Ask a question for an explanation based on this PDF.':
+   !$('cloud').hidden?'Enter your Ripple access code to use OpenAI.':
+   !$('enable').hidden?'Download on-device AI to start asking questions.':
+   'No AI model is connected. Configure OpenAI on Vercel or run Ripple with Ollama.'
   $('clear').hidden=false
  })
 }
@@ -124,23 +129,35 @@ document.querySelector('form').onsubmit=e=>{
  const question=$('q').value.trim()
  if(!current||!question||busy)return
  run('Checking your PDF…',async()=>{
-  intro.remove()
-  add(log,'p',question).className='mine'
-  log.scrollTop=log.scrollHeight
   const turn=resolveTurn(question,current.previous)
-  let d=current.docs?excerpts(current.docs,question,turn):await request('/chat',{
-   method:'POST',headers:{'Content-Type':'application/json'},
-   body:JSON.stringify({topicId:current.topicId,question,previous:current.previous})
-  })
-  if(current.docs&&model&&d.sources.length){
-   $('state').textContent='Writing your answer…'
-   try{
+  let d
+  $('state').textContent='Writing your explanation…'
+  if(!current.docs){
+   d=await request('/chat',{
+    method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({topicId:current.topicId,question,previous:current.previous})
+   })
+  }else{
+   const code=$('code').value.trim()
+   const cloud=!$('cloud').hidden&&code
+   if(!cloud&&!model)throw Error(!$('cloud').hidden?'Enter your Ripple access code first.':
+    !$('enable').hidden?'Click Download on-device AI first.':'No AI connected. Configure OpenAI on Vercel or start Ollama locally.')
+   d=excerpts(current.docs,question,turn)
+   if(d.sources.length&&cloud){
+    if(code.startsWith('sk-'))throw Error('Use a Ripple access code here, never your OpenAI key.')
+    const response=await request('/api/answer',{
+     method:'POST',headers:{'Content-Type':'application/json','x-ripple-code':code},
+     body:JSON.stringify({question,previous:current.previous,passages:d.sources.map(s=>s.text.slice(0,1800))})
+    })
+    d.answer=response.answer
+    $('mode').textContent='OpenAI'
+   }else if(d.sources.length){
     d=await browserAnswer(question,d,model,()=>{},turn)
     $('mode').textContent='On-device AI'
-   }catch{
-    $('mode').textContent='AI unavailable · PDF search'
    }
   }
+  intro.remove()
+  add(log,'p',question).className='mine'
   $('q').value=''
   const reply=add(log,'div','')
   add(reply,'p',d.answer)

@@ -1,4 +1,4 @@
-import {resolveTurn,instructions,cleanAnswer,modelInput,shortAnswer,overview,overviewSources} from './public/answers.js'
+import {resolveTurn,instructions,generate,overview,overviewSources} from './public/answers.js'
 import http from 'node:http'
 import {readFileSync, mkdirSync, writeFileSync, renameSync, existsSync} from 'node:fs'
 import {createHash,randomUUID} from 'node:crypto'
@@ -20,7 +20,7 @@ async function ollama(route,body){
   const r=await fetch('http://127.0.0.1:11434/api/'+route,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(120000)})
   if(r.ok)return await r.json()
  }catch{}
- fail(503,'Start Ollama and pull both models listed in README, or restart in offline mode.')
+ fail(503,'Start Ollama and pull both models listed in README, or use a browser model.')
 }
 async function embed(texts,call,query=false){
  const vectors=[]
@@ -34,7 +34,7 @@ async function embed(texts,call,query=false){
 }
 export function tutor({offline=process.env.OFFLINE==='1',dir='data',call=ollama}={}){
  mkdirSync(dir,{recursive:true})
- const mode=offline?'PDF search':'Ollama'
+ const mode=offline?'Browser AI':'Ollama'
  async function upload(file){
   if(!file?.arrayBuffer||!file.name?.toLowerCase().endsWith('.pdf'))fail(400,'Choose a PDF file')
   if(file.size>limit)fail(413,'Maximum PDF size is 20 MB')
@@ -87,14 +87,13 @@ export function tutor({offline=process.env.OFFLINE==='1',dir='data',call=ollama}
   }).sort((a,b)=>b.score-a.score).slice(0,4)
   if(!summarize&&ranked[0].score<(offline ? .3:.33))return refusal
   const sources=summarize?overviewSources(db.docs):ranked.filter(d=>d.score>0)
-  if(offline){
-   const result=shortAnswer(sources,q,turn)
-   return {...result,image:db.images.find(m=>m.page===result.sources[0]?.page)||null}
-  }
-  const result=await call('chat',{model:'llama3.2:3b',stream:false,options:{temperature:0.1,num_predict:350},messages:[
-   {role:'system',content:instructions},{role:'user',content:modelInput(q,sources,turn)}
-  ]})
-  const answer=cleanAnswer(result.message?.content)
+  if(offline)return {sources,mode}
+  const answer=await generate(q,sources,turn,async input=>{
+   const result=await call('chat',{model:'llama3.2:3b',stream:false,options:{temperature:0.25,num_predict:500},messages:[
+    {role:'system',content:instructions},{role:'user',content:input}
+   ]})
+   return result.message?.content
+  })
   if(answer===refusal.answer)return refusal
   return {answer,image:db.images.find(m=>m.page===sources[0].page)||null,sources,debug:{top_score:ranked[0].score},mode}
  }

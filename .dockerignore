@@ -1,0 +1,9 @@
+*
+!Dockerfile
+!requirements.txt
+!package.json
+!server.js
+!extract.py
+!images.json
+!public/
+!public/**

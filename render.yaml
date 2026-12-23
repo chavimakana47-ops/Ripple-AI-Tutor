@@ -1,0 +1,6 @@
+services:
+  - type: web
+    name: ripple-pdf-tutor
+    runtime: docker
+    plan: free
+    healthCheckPath: /status

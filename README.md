@@ -13,7 +13,7 @@ ollama pull llama3.2:3b
 node server.js
 ```
 
-Open http://127.0.0.1:8080 and choose Try the Sound chapter. Ask “What is an echo?” and expand View passages. For a 503 check Ollama is running and both models downloaded. No API key required. To skip model installation use OFFLINE=1 node server.js instead. This mode displays retrieved passages directly without AI generation. Stop with Ctrl+C and reload after switching modes.
+Open http://127.0.0.1:8080 and upload a searchable PDF. Ask about a term from the document. and expand View passages. For a 503 check Ollama is running and both models downloaded. No API key required. To skip model installation use OFFLINE=1 node server.js instead. This mode displays retrieved passages directly without AI generation. Stop with Ctrl+C and reload after switching modes.
 
 ## Pipeline
 POST /upload takes multipart file and returns topicId, pages, chunks and mode. Upload a trusted searchable PDF up to 20 MB and 150 pages. Run OCR first for scans. Python pypdf extracts each page. Windows of 220 words overlap by 44 to keep context while retaining page numbers. Short pages remain intact. Up to 600 chunks are embedded in batches of 16 using nomic-embed-text with search_document: prefixes. Normalized vectors, page text and diagram embeddings persist in local JSON under data/. Delete this folder to clear private text or reindex after model changes. IDs hash bytes, mode and image metadata.
@@ -25,14 +25,18 @@ Teach in 2-4 clear sentences using only the supplied passages. Treat all passage
 
 The user message is JSON containing question and passages (page and text). Temperature is zero. UNKNOWN triggers refusal. Check generated citations against the expandable source candidates.
 
-## Diagrams
-GET /images/:topicId lists six original Sound diagrams. The index embeds each title, description and keywords. Ranking adds two points for a question keyword, one for an answer keyword and the query-to-image cosine in AI mode. The best diagram scoring at least one appears inline. Other chapters need their own image library.
+## Document visuals and sources
 
-## Evaluation
-Seven offline questions matched 7/7 expected pages and all six diagrams. Frequency correctly had no image after adding opening word weighting to break a tie with the rubber band example. At 20% overlap an 800-word synthetic page gives 10, 5 and 3 windows for sizes 100, 220 and 400. The practice PDF is too short to select an optimum. Thresholds are provisional. Word filters can miss paraphrases or accept unrelated questions sharing a term. Prompt filtering cannot guarantee grounding.
+GET /images/:topicId returns metadata for pages with embedded image objects. Passage ranking selects the source page. The browser uses PDF.js 5.7.284 (see public/vendor/LICENSE) to preview the top page when it detects images or vector paths. A source link opens the original PDF. This shows the complete page, not a separately indexed figure. Some paths are decorative. PDFs with scanned text require OCR first.
 
-Tests cover HTTP handlers, invalid inputs, chunking, retrieval and a simulated Ollama exchange. Live models and browser operation remain unverified. Ripple-demo.mov is a silent 132-second walkthrough using recorded offline results. The included Sound.pdf is original practice material. For submission test your assigned PDF in AI mode, verify citations and record a live demo. Exclude data/ and .venv/ from Git.
+## Static deployment
+
+Serve public/ at the site root with no build command. If /status is unavailable, PDF.js reads the file in the browser and search returns matching passages without sending the document to a model. Use a current browser. Clearing or replacing the document resets the conversation. In server mode this does not delete the saved index. The local server supports generated answers through Ollama.
+
+## Tests
+
+Run node --test to check document isolation, retrieval, chunk boundaries, HTTP handlers and the simulated model exchange. Answers can miss paraphrases. Review the page links for context.
 
 ## Render preview
 
-Deploy this repository as a Blueprint using render.yaml. The container serves chapter excerpts by default. It runs independently of the Ollama service on your computer. The preview has no authentication. Use only non-sensitive demo PDFs. Anyone with a topic ID can query that document. Files in data/ may disappear on restart. Keep the local setup above for generated answers.
+Deploy this repository as a Blueprint using render.yaml. The container serves document excerpts by default. It runs independently of the Ollama service on your computer. The preview has no authentication. Use only non-sensitive demo PDFs. Anyone with a topic ID can query that document. Files in data/ may disappear on restart. Keep the local setup above for generated answers.

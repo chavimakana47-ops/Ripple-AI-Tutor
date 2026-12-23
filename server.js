@@ -4,13 +4,10 @@ import {createHash,randomUUID} from 'node:crypto'
 import {execFile} from 'node:child_process'
 import {pathToFileURL} from 'node:url'
 
-const diagrams=JSON.parse(readFileSync('images.json')).map(m=>({...m,url:'/images/'+m.filename}))
+import {unsafe,refusal,chunks,coverage,lexicalScore} from './public/search.js'
+export {chunks}
 const limit=20*1024*1024
 const fail=(status,message)=>{throw Object.assign(new Error(message),{status})}
-const tokens=s=>s.toLowerCase().match(/[a-z0-9]+/g)?.filter(w=>w.length>2 && !'what which when where does how who why the and for are can from this that explain tell about with chapter please have sound'.split(' ').includes(w)).map(w=>w.replace(/(ing|ed|s)$/,''))||[]
-const overlap=(a,b)=>a.filter(w=>b.includes(w)).length
-const unsafe=s=>/ignore.{0,50}(instruction|previous|above|rules)|system (message|prompt)|reveal.{0,30}prompt|forget.{0,30}instructions|disregard.{0,30}rules/i.test(s)
-const refusal={answer:"I couldn't find that in this chapter. Try a question about a passage in the PDF.",image:null,sources:[]}
 const normalize=v=>{
  const n=Math.sqrt(v.reduce((s,x)=>s+x*x,0))
  if(!n||!Number.isFinite(n)) fail(503,'Invalid embedding')
@@ -34,34 +31,15 @@ async function embed(texts,call,query=false){
  }
  return vectors
 }
-export function chunks(pages,size=220){
- return pages.flatMap((p,i)=>{
-  const words=p.trim().split(/\s+/), result=[]
-  if(!p.trim())return []
-  for(let j=0;j<words.length;j+=size-Math.floor(size*.2)){
-   result.push({page:i+1,text:words.slice(j,j+size).join(' ')})
-   if(j+size>=words.length)break
-  }
-  return result
- })
-}
-function selectImage(q,answer,v,db){
- const ranked=diagrams.map((m,i)=>{
-  const hit=s=>m.keywords.some(k=>new RegExp('\\b'+k+'(?:s|ed|ing)?\\b','i').test(s))
-  const score=(hit(q)?2:0)+(hit(answer)?1:0)+(v?cosine(v,db.images[i]):0)
-  return {m,score}
- }).sort((a,b)=>b.score-a.score)
- return ranked[0].score>=1?ranked[0].m:null
-}
 export function tutor({offline=process.env.OFFLINE==='1',dir='data',call=ollama}={}){
  mkdirSync(dir,{recursive:true})
- const mode=offline?'Chapter excerpts':'Ollama'
+ const mode=offline?'Document excerpts':'Ollama'
  async function upload(file){
   if(!file?.arrayBuffer||!file.name?.toLowerCase().endsWith('.pdf'))fail(400,'Choose a PDF file')
   if(file.size>limit)fail(413,'Maximum PDF size is 20 MB')
   const bytes=Buffer.from(await file.arrayBuffer())
   if(bytes.toString('ascii',0,5)!=='%PDF-')fail(400,'Invalid PDF header')
-  const topicId=createHash('sha256').update(mode+JSON.stringify(diagrams)).update(bytes).digest('hex')
+  const topicId=createHash('sha256').update(mode+'pdf-v2').update(bytes).digest('hex')
   const path=dir+'/'+topicId+'.json'
   if(!existsSync(path)){
    const pages=await new Promise((resolve,reject)=>{
@@ -72,12 +50,13 @@ export function tutor({offline=process.env.OFFLINE==='1',dir='data',call=ollama}
     child.stdin.on('error',()=>{})
     child.stdin.end(bytes)
    })
-   const docs=chunks(pages)
+   const docs=chunks(pages.map(p=>p.text))
+   const images=pages.flatMap((p,i)=>p.illustrated?[{page:i+1,title:'Illustrated page '+(i+1),description:p.text.slice(0,220)}]:[])
    if(!docs.length)fail(422,'No text found. Run OCR on scanned pages first.')
-   if(docs.length>600)fail(413,'Please upload a shorter chapter')
-   const vectors=offline?[]:await embed([...docs.map(d=>d.text),...diagrams.map(m=>[m.title,m.description,...m.keywords].join(' '))],call)
+   if(docs.length>600)fail(413,'Please upload a shorter document')
+   const vectors=offline?[]:await embed(docs.map(d=>d.text),call)
    const temp=path+randomUUID()
-   writeFileSync(temp,JSON.stringify({mode,pages:pages.length,docs,vectors:vectors.slice(0,docs.length),images:vectors.slice(docs.length)}))
+   writeFileSync(temp,JSON.stringify({version:2,mode,pages:pages.length,docs,vectors,images}))
    renameSync(temp,path)
   }
   const db=load(topicId)
@@ -86,22 +65,20 @@ export function tutor({offline=process.env.OFFLINE==='1',dir='data',call=ollama}
  function load(id){
   if(typeof id!=='string'||!(/^[a-f0-9]{64}$/).test(id))fail(400,'Invalid topicId')
   const path=dir+'/'+id+'.json'
-  if(!existsSync(path))fail(404,'Upload the chapter first')
+  if(!existsSync(path))fail(404,'Upload the PDF first')
   const db=JSON.parse(readFileSync(path))
-  if(db.mode!==mode)fail(404,'Upload again in this mode')
+  if(db.version!==2||db.mode!==mode)fail(404,'Upload again in this mode')
   return db
  }
  async function chat({topicId,question}){
   if(typeof question!=='string'||!question.trim()||question.length>500)fail(422,'Enter 1 to 500 characters')
   const db=load(topicId),q=question.trim()
   if(unsafe(q))return refusal
-  const terms=[...new Set(tokens(q))]
-  if(!terms.length&&/sound/i.test(q))terms.push('sound')
-  const ratio=text=>overlap(terms,[...tokens(text),...(/sound/i.test(text)?['sound']:[])])/Math.max(1,terms.length)
+  const ratio=coverage(q)
   if(!db.docs.some(d=>ratio(d.text)>0))return refusal
   const v=offline?null:(await embed([q],call,true))[0]
   const ranked=db.docs.map((d,i)=>{
-   const lexical=.85*ratio(d.text)+.15*ratio(d.text.split(" ").slice(0,8).join(" ")),semantic=v?cosine(v,db.vectors[i]):0
+   const lexical=lexicalScore(d,ratio),semantic=v?cosine(v,db.vectors[i]):0
    return {...d,score:v ? .7*semantic+.3*lexical:lexical}
   }).sort((a,b)=>b.score-a.score).slice(0,4)
   if(ranked[0].score<(offline ? .3:.33))return refusal
@@ -113,11 +90,13 @@ export function tutor({offline=process.env.OFFLINE==='1',dir='data',call=ollama}
    answer=result.message?.content?.trim()
    if(!answer||/UNKNOWN/i.test(answer)||unsafe(answer))return refusal
   }
-  return {answer,image:selectImage(q,answer,v,db),sources,debug:{top_score:ranked[0].score},mode}
+  return {answer,image:db.images.find(m=>m.page===sources[0].page)||null,sources,debug:{top_score:ranked[0].score},mode}
  }
- return {upload,chat,images:id=>{load(id);return diagrams},mode}
+ return {upload,chat,images:id=>load(id).images,mode}
 }
-const assets={'/':'index.html','/app.js':'app.js','/Sound.pdf':'Sound.pdf',...Object.fromEntries(diagrams.map(m=>[m.url,'images/'+m.filename]))}
+const assets={'/':'index.html','/app.js':'app.js','/search.js':'search.js',
+ '/vendor/build/pdf.min.mjs':'vendor/build/pdf.min.mjs',
+ '/vendor/build/pdf.worker.min.mjs':'vendor/build/pdf.worker.min.mjs'}
 export function handler(api){
  return async(req,res)=>{
   const send=(data,status=200)=>{res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify(data))}
@@ -127,7 +106,7 @@ export function handler(api){
     if(path==='/status')return send({mode:api.mode})
     if(Object.hasOwn(assets,path)){
      const file=assets[path],data=readFileSync('public/'+file)
-     res.writeHead(200,{'Content-Type':({js:'text/javascript',html:'text/html; charset=utf-8',svg:'image/svg+xml',pdf:'application/pdf'})[file.split('.').pop()]})
+     res.writeHead(200,{'Content-Type':({js:'text/javascript',html:'text/html; charset=utf-8',mjs:'text/javascript'})[file.split('.').pop()]})
      return res.end(data)
     }
     if(path.startsWith('/images/'))return send(api.images(path.slice(8)))

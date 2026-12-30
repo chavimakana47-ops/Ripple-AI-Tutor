@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ripple · Document chat</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#202c37;background:#faf9f6;display:flex;height:100dvh}
+button,textarea,select{font:inherit;color:inherit}button,summary,select{cursor:pointer}button{background:none;border:0;padding:0}button:disabled{opacity:.55;cursor:wait}
+aside{width:284px;flex:none;background:#182731;color:#edf4f4;display:flex;flex-direction:column;padding:26px 18px 18px}
+.brand{display:flex;align-items:center;gap:10px;font-size:24px;letter-spacing:-1px;font-weight:650;margin:0 8px 32px}
+svg{width:34px;height:34px;color:#ffa477}
+#sync{border:1px solid #50606b;border-radius:10px;padding:10px;margin:14px 4px 20px}#sync:hover,#files button:hover,#files .active{background:#314550}
+#files{overflow:auto;flex:1}#files button{display:flex;gap:9px;align-items:center;width:100%;text-align:left;font-size:13px;padding:11px 8px;border-radius:7px}
+#files span{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}#files small{font-size:10px;letter-spacing:.4px;background:#ffffff10;color:#ffc4a5;padding:3px;border-radius:4px;min-width:38px;text-align:center}
+aside p{margin:4px 8px;color:#b4c4cb;font-size:13px}aside strong{margin:0 8px;font-size:16px}aside details{font-size:13px;padding:9px;color:#c2cdd2;max-height:30%;overflow:auto;overflow-wrap:anywhere}
+main{display:flex;flex-direction:column;min-width:0;flex:1}header{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #e1e3e3;padding:19px 28px;font-size:14px;font-weight:550}
+header button{padding:6px 12px;border:1px solid #ddd;border-radius:9px;background:white}#menu,#close{display:none}
+#scroll{overflow:auto;flex:1;display:flex;flex-direction:column;padding:24px}
+section,footer{width:min(100%,740px);margin:auto}#welcome{text-align:center;padding:14px 0}
+h1{font:normal clamp(32px,4vw,48px)/1.12 Georgia,serif;letter-spacing:-1.6px;margin:12px 0}#welcome p,footer small{color:#68747c}
+#welcome svg{width:76px;height:66px;color:#e8713d}
+#ideas{display:grid;grid-template-columns:1fr 1fr;gap:11px;margin-top:30px}
+#ideas button{text-align:left;border:1px solid #dedfdc;background:#fff;border-radius:14px;padding:17px;display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:14px}
+#ideas button:hover,header button:hover{border-color:#d47a55}#ideas button:after{content:'↗';color:#b55228;font-size:18px}
+#messages{margin:0 auto;overflow-wrap:anywhere}article{margin:12px 0 26px;white-space:pre-wrap;line-height:1.7}
+.user{margin-left:auto;width:fit-content;max-width:88%;background:#e8eeef;padding:12px 18px;border-radius:18px 18px 3px 18px}
+.reply:before{content:'Ripple';display:block;font-weight:650;color:#ae4920;margin-bottom:6px}
+article details{margin-top:12px;border:1px solid #ddd;border-radius:10px;background:white;font-size:13px;padding:12px}article summary{font-weight:600}article details p{max-height:240px;overflow:auto}
+footer{padding:12px 20px 16px;margin:0 auto;text-align:center}form{background:white;border:1px solid #d7dada;border-radius:18px;box-shadow:0 5px 20px #1b34400a;padding:14px}
+form:focus-within{border-color:#9bacae}textarea{border:none;resize:none;width:100%;outline:none;background:none}form div{display:flex;align-items:center;justify-content:space-between}select{font-size:13px;max-width:76%;border:0;background:#f1f3f3;padding:7px;border-radius:8px}
+#send{font-size:24px;background:#203741;color:white;width:40px;height:40px;border-radius:13px}footer small{display:block;font-size:12px;margin-top:10px}
+[hidden]{display:none!important}
+@media(max-width:760px){aside{position:fixed;inset:0 auto 0 0;display:none;z-index:3;box-shadow:0 0 0 100vw #14202c66}aside.open,#menu,#close{display:flex}#close{margin-left:auto}header{padding:12px}#scroll{padding:14px}#ideas{grid-template-columns:1fr;margin-top:16px;gap:7px}#ideas button{padding:10px}footer{padding:8px 12px}#welcome svg{height:44px}}
+</style>
+<aside id="side">
+<div class="brand"><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3"><g id="mark"><ellipse cx="24" cy="31" rx="21" ry="10"/><ellipse cx="24" cy="23" rx="15" ry="8"/><ellipse cx="24" cy="15" rx="9" ry="6"/></g></svg>Ripple<button id="close" aria-label="Close library">×</button></div>
+<strong id="source">Document library</strong><p id="count" role="status">Loading library…</p>
+<button id="sync">↻　Sync documents</button><div id="files"></div><details id="skipped" hidden></details>
+</aside>
+<main>
+<header><button id="menu">☰ Files</button>Document chat<button id="reset">＋ New chat</button></header>
+<div id="scroll">
+<section id="welcome"><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2"><use href="#mark"/></svg>
+<h1>Ask your documents</h1><p id="intro">Explore your library and check the sources behind each answer.</p><div id="ideas"></div></section>
+<section id="messages" aria-live="polite"></section>
+</div>
+<footer><form id="form"><textarea id="question" rows="2" maxlength="1500" aria-label="Question" placeholder="Ask a question about your files…" required></textarea><div><select id="filter" aria-label="Search scope"></select><button id="send" aria-label="Send question">↑</button></div></form>
+<small>Each question is answered independently. Check the cited passages.</small></footer>
+</main>
+<script>
+const el=id=>document.getElementById(id)
+const add=(parent,tag,text)=>{const node=document.createElement(tag);node.textContent=text;parent.append(node);return node}
+let ready=false,busy=false
+async function request(url,data){
+ const response=await fetch(url,data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})
+ const value=await response.json()
+ if(!response.ok)throw Error(typeof value.detail==='string'?value.detail:'Request failed. Please try again.')
+ return value
+}
+function lock(value){
+ busy=value
+ for(const id of ['send','sync','reset','filter'])el(id).disabled=value
+}
+function selectFile(name){
+ if(busy)return
+ el('filter').value=name
+ el('ideas').hidden=Boolean(name)
+ for(const item of el('files').children)item.classList.toggle('active',item.dataset.name===name)
+ el('side').classList.remove('open')
+ el('question').focus()
+}
+async function library(){
+ const info=await request('/library'), sample=info.source==='sample'
+ const valid=info.files.filter(f=>f.chunks), skipped=info.files.filter(f=>f.status!=='indexed')
+ ready=info.ready&&valid.length>0
+ el('source').textContent=sample?'Nimbus · Sample files':'Google Drive'
+ el('count').textContent=info.ready?valid.length+' searchable files · '+valid.reduce((n,f)=>n+f.chunks,0)+' passages':'Ready for first sync'
+ el('intro').textContent=ready?'Choose a file or search the entire library.':'Sync your documents to start asking questions.'
+ el('filter').replaceChildren(new Option('All documents',''))
+ el('files').replaceChildren()
+ for(const f of valid){
+  const b=add(el('files'),'button','')
+  b.title=f.path;b.dataset.name=f.name;b.onclick=()=>selectFile(f.name)
+  add(b,'small',f.name.includes('.')?f.name.split('.').pop().toUpperCase().slice(0,4):'DOC')
+  add(b,'span',f.name)
+  el('filter').add(new Option(f.name,f.name))
+ }
+ const box=el('skipped');box.replaceChildren();box.hidden=!skipped.length
+ add(box,'summary',skipped.length+' files need attention')
+ for(const f of skipped)add(box,'p',f.name+' · '+f.status)
+ el('ideas').replaceChildren()
+ if(sample&&ready)for(const q of ['What is our refund policy?','How many earned leaves does an intern get?','What should I do if I lose my laptop?','What is the annual learning budget?']){
+  add(el('ideas'),'button',q).onclick=()=>{if(!busy){selectFile('');el('question').value=q;el('form').requestSubmit()}}
+ }
+}
+function reset(){el('messages').replaceChildren();el('welcome').hidden=false;el('question').value='';selectFile('')}
+el('reset').onclick=reset
+el('menu').onclick=()=>el('side').classList.add('open')
+el('close').onclick=()=>el('side').classList.remove('open')
+el('filter').onchange=e=>selectFile(e.target.value)
+el('sync').onclick=async()=>{
+ lock(true);el('count').textContent='Reading and indexing files…'
+ try{await request('/sync-drive',{});await library();lock(false);selectFile('')
+ el('messages').replaceChildren();el('welcome').hidden=false}
+ catch(e){el('count').textContent=e.message}
+ finally{lock(false)}
+}
+el('question').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();el('form').requestSubmit()}}
+el('form').onsubmit=async e=>{
+ e.preventDefault()
+ const query=el('question').value.trim()
+ if(!query||busy)return
+ if(!ready){el('side').classList.add('open');el('sync').focus();return}
+ lock(true);el('welcome').hidden=true;el('question').value=''
+ const log=el('messages')
+ add(log,'article',query).className='user'
+ const reply=add(log,'article','Searching your documents…');reply.className='reply';reply.scrollIntoView()
+ try{
+  const result=await request('/ask',{query,file_name:el('filter').value||null,include_evidence:true})
+  reply.textContent=result.answer
+  for(const item of result.evidence||[]){
+   const details=add(reply,'details','')
+   add(details,'summary',item.file+(/\.pdf$/i.test(item.file)?' · Page '+item.page:''))
+   add(details,'p',item.text)
+  }
+ }catch(error){reply.textContent=error.message;if(!el('question').value)el('question').value=query}
+ finally{lock(false);reply.scrollIntoView({block:'nearest'})}
+}
+lock(true);library().catch(e=>el('count').textContent=e.message).finally(()=>lock(false))
+</script></html>

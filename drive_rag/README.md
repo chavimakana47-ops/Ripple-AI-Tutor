@@ -2,6 +2,12 @@
 
 This standalone API uses Ripple's local Ollama models. Start with the bundled fictional Nimbus data or connect one Google Drive folder. The PDF tutor at the repository root runs independently.
 
+## Chat interface
+
+On macOS with Python 3.13 and Ollama installed, run `./start.command` from drive_rag. It installs dependencies in a local virtual environment, pulls missing models and opens [Ripple](http://127.0.0.1:8000/). Stop it with Control-C. The first run requires internet access.
+
+Choose **Sync documents**, then ask a question. Click a filename to search that file or use **All documents** to reset the filter. Expand the citation under an answer to inspect the passage. **Files** opens the library on mobile. Syncing clears the visible conversation. Questions are independent and conversation history stays in the tab.
+
 ## Local demo
 
 Install Python 3.13 and Ollama. Start the Ollama app or run `ollama serve` in another terminal. From the repository root run
@@ -16,7 +22,7 @@ ollama pull llama3.2:3b
 uvicorn api:app --port 8000
 ```
 
-Open [interactive API docs](http://127.0.0.1:8000/docs) or use another terminal.
+Open [the chat](http://127.0.0.1:8000/), [interactive API docs](http://127.0.0.1:8000/docs) or use another terminal.
 
 ```sh
 curl -sX POST http://127.0.0.1:8000/sync-drive

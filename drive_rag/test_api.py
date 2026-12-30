@@ -157,3 +157,21 @@ def test_invalid_vectors_do_not_replace_index(client, monkeypatch, bad):
     monkeypatch.setattr(embedding, "embed", lambda texts: [bad])
     assert client.post("/sync-drive?changed=true").status_code == 502
     assert api.path.read_bytes() == saved
+
+
+def test_library(client, monkeypatch):
+    assert "Ripple" in client.get("/").text
+    assert not client.get("/library").json()["ready"]
+    monkeypatch.setattr(
+        connectors,
+        "sample",
+        lambda _: [("a", "Guide.txt", "txt", "1", lambda: b"private text")],
+    )
+    assert client.post("/sync-drive").is_success
+    assert client.get("/library").json() == {
+        "ready": True,
+        "source": "sample",
+        "files": [
+            {"name": "Guide.txt", "path": "Guide.txt", "status": "indexed", "chunks": 1}
+        ],
+    }

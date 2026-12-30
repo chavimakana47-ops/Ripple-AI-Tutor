@@ -136,3 +136,28 @@ def ask(body: Question):
     except Exception as exc:
         logging.exception("Query failed")
         raise HTTPException(502, "Check Ollama and the local index.") from exc
+
+
+@app.get("/", include_in_schema=False)
+def home():
+    from fastapi.responses import FileResponse
+
+    return FileResponse(Path(__file__).with_name("index.html"))
+
+
+@app.get("/library")
+def library():
+    docs = load()
+    return {
+        "source": source,
+        "ready": path.exists(),
+        "files": [
+            {
+                "name": d["file_name"],
+                "path": d["path"],
+                "status": d["status"],
+                "chunks": len(d["chunks"]),
+            }
+            for d in docs.values()
+        ],
+    }

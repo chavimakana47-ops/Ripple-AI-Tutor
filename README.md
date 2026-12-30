@@ -1,10 +1,14 @@
-# Ripple | PDF tutor with inline diagrams
+# Ripple AI | Google Drive Q&A and PDF tutor
+
+**[Watch the Google Drive RAG demo (3 min 35 s)](https://raw.githubusercontent.com/chavimakana47-ops/Ripple-AI-Tutor/main/rippleAI.mp4)** · [View MP4 on GitHub](https://github.com/chavimakana47-ops/Ripple-AI-Tutor/blob/main/rippleAI.mp4)
 
 > **Google Drive Q&A** — See the [FastAPI service and Nimbus demo](drive_rag/README.md) for multi-document search, OCR, incremental sync and answers with sources. [View sample responses](drive_rag/examples.json).
 
+## PDF tutor with inline diagrams
+
 Upload a searchable PDF and ask a question. Ripple uses a local language model and an index specific to that upload. The chat hides citations and source panels. No API key is required.
 
-[Watch the 2 min 12 s walkthrough](Ripple-demo.mov) · [Optional test chapter](examples/optics.pdf)
+[Watch the PDF tutor walkthrough (2 min 12 s)](Ripple-demo.mov) · [Optional test chapter](examples/optics.pdf)
 
 The silent walkthrough shows recorded API answers and the diagrams returned by the CPU setup below. Download the MOV to play it locally. The example chapter is never preloaded.
 

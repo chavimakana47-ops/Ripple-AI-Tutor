@@ -1,5 +1,7 @@
 # Ripple Drive Q&A
 
+**[Watch the Google Drive RAG demo (3 min 35 s)](https://raw.githubusercontent.com/chavimakana47-ops/Ripple-AI-Tutor/main/rippleAI.mp4)** · [View MP4 on GitHub](https://github.com/chavimakana47-ops/Ripple-AI-Tutor/blob/main/rippleAI.mp4)
+
 This standalone API uses Ripple's local Ollama models. Start with the bundled fictional Nimbus data or connect one Google Drive folder. The PDF tutor at the repository root runs independently.
 
 ## Chat interface

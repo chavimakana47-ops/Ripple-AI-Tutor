@@ -1,0 +1,10 @@
+fastapi
+uvicorn
+google-auth
+requests
+python-docx
+faiss-cpu
+pypdf
+numpy
+pypdfium2
+rapidocr-onnxruntime==1.2.3

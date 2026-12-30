@@ -1,0 +1,108 @@
+{
+  "initial": [
+    {
+      "query": "What is our refund policy?",
+      "response": {
+        "answer": "Our refund policy states that customers may request a refund within 14 days of delivery, with conditions that items must be unused and in original packaging, and perishable goods and gift cards are not refundable. Approved refunds are paid to the original payment method within 7 working days, with no restocking fee.",
+        "sources": [
+          "Refund_Policy.pdf"
+        ]
+      }
+    },
+    {
+      "query": "What are our company policies on compliance?",
+      "response": {
+        "answer": "Our company policies on compliance include: Employees must declare any gift worth more than INR 2,000 within 5 working days. Customer invoices are retained for 8 years. CCTV footage is retained for 30 days. Report suspected violations to the Compliance Officer or the anonymous ethics mailbox. Retaliation is prohibited. All staff complete compliance training every year by 30 June.",
+        "sources": [
+          "Compliance_Policy.docx"
+        ]
+      }
+    },
+    {
+      "query": "How many earned leaves does an intern get?",
+      "response": {
+        "answer": "6",
+        "sources": [
+          "Leave_Policy.docx"
+        ]
+      }
+    },
+    {
+      "query": "What is the hotel limit for grade G7 in a Tier 2 city?",
+      "response": {
+        "answer": "The hotel limit for grade G7 in a Tier 2 city is INR 6400.",
+        "sources": [
+          "Travel_Expense_Policy.pdf"
+        ]
+      }
+    },
+    {
+      "query": "What should I do if I lose my laptop?",
+      "response": {
+        "answer": "You should report a lost or stolen laptop to the IT helpdesk within 2 hours.",
+        "sources": [
+          "IT_Security_SOP.txt"
+        ]
+      }
+    },
+    {
+      "query": "What does SOP-SEC-014 cover?",
+      "response": {
+        "answer": "SOP-SEC-014 covers the procedures for reporting and handling lost or stolen laptops, including reporting to the IT helpdesk, account locking, password requirements, filing a police report, and incident severity escalation.",
+        "sources": [
+          "IT_Security_SOP.txt"
+        ]
+      }
+    },
+    {
+      "query": "What is the annual learning budget?",
+      "response": {
+        "answer": "The annual learning budget is INR 25,000 per employee.",
+        "sources": [
+          "Employee_Handbook.pdf"
+        ]
+      }
+    },
+    {
+      "query": "What are the payment terms with Kaveri Logistics?",
+      "response": {
+        "answer": "Payment terms with Kaveri Logistics are 45 days from invoice date.",
+        "sources": [
+          "Vendor_Agreement_Scanned.pdf"
+        ]
+      }
+    },
+    {
+      "query": "When are supplier deliveries?",
+      "response": {
+        "answer": "Supplier deliveries occur every Tuesday and Friday.",
+        "sources": [
+          "Supplier_Email.txt"
+        ]
+      }
+    },
+    {
+      "query": "What is the CEO's salary?",
+      "response": {
+        "answer": "I couldn't find that in the indexed documents.",
+        "sources": []
+      }
+    },
+    {
+      "query": "What is our stock option policy?",
+      "response": {
+        "answer": "I couldn't find that in the indexed documents.",
+        "sources": []
+      }
+    }
+  ],
+  "after_sync": {
+    "query": "What is our refund policy?",
+    "response": {
+      "answer": "Our refund policy states that customers may request a refund within 10 days of delivery, with conditions that items must be unused and in original packaging, and perishable goods and gift cards are not refundable. Approved refunds are paid to the original payment method within 7 working days, with no restocking fee.",
+      "sources": [
+        "Refund_Policy.pdf"
+      ]
+    }
+  }
+}

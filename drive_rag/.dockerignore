@@ -1,0 +1,4 @@
+*
+!*.py
+!requirements.txt
+!nimbus_sample_data.zip

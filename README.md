@@ -1,5 +1,7 @@
 # Ripple | PDF tutor with inline diagrams
 
+> **Google Drive Q&A** — See the [FastAPI service and Nimbus demo](drive_rag/README.md) for multi-document search, OCR, incremental sync and answers with sources. [View sample responses](drive_rag/examples.json).
+
 Upload a searchable PDF and ask a question. Ripple uses a local language model and an index specific to that upload. The chat hides citations and source panels. No API key is required.
 
 [Watch the 2 min 12 s walkthrough](Ripple-demo.mov) · [Optional test chapter](examples/optics.pdf)

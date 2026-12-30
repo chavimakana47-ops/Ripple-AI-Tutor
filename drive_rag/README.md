@@ -73,10 +73,21 @@ Keep this single-user service on localhost. Anyone with API access can query ind
 
 From drive_rag in the active virtual environment run `python -m pip install pytest httpx` then `python -m pytest -q`. Tests exercise the actual ZIP, OCR, table formatting and API with mocked Drive and model calls.
 
-For Docker Desktop with Ollama running on the host, run
+### Docker Desktop on macOS
+
+Start Docker Desktop and Ollama with both models installed. From drive_rag run
 
 ```sh
-docker build -t ripple-drive .
-docker run --rm -p 127.0.0.1:8000:8000 -v ripple-index:/app/data \
-  -e OLLAMA_HOST_URL=http://host.docker.internal:11434 ripple-drive
+docker compose up -d --build --wait
+curl -fsS -X POST http://127.0.0.1:8080/sync-drive
 ```
+
+Open [chat](http://127.0.0.1:8080). The default configuration uses Nimbus. To switch to live Drive, complete the sharing steps above and set the two environment variables in the same terminal. Use the absolute path of the key outside the repository. Never paste its contents into the compose files.
+
+```sh
+docker compose -f compose.yaml -f compose.drive.yaml up -d --build --wait
+curl -fsS -X POST http://127.0.0.1:8080/sync-drive
+curl -fsS http://127.0.0.1:8080/library
+```
+
+Check that the source is gdrive and verify the filenames. The live configuration mounts one read-only key file. The local volume persists across restarts. Use `docker compose logs --tail 50 chat` to troubleshoot or `docker compose down` to stop. Running the first command again switches back to the sample library. The health check verifies the web server only. Ask a question to verify the model connection.

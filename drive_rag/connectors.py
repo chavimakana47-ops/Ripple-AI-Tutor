@@ -65,6 +65,12 @@ def drive(root):
             response.raise_for_status()
             return response
 
+        # A listing alone can look empty when the folder is inaccessible.
+        metadata = get(
+            "/" + root, fields="mimeType,trashed", supportsAllDrives=True
+        ).json()
+        if metadata.get("mimeType") != FOLDER or metadata.get("trashed"):
+            raise ValueError("Drive root must be an accessible, active folder")
         pending = [(root, Path())]
         seen = set()
         while pending:

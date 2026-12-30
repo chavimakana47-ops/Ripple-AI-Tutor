@@ -59,6 +59,7 @@ def test_drive(client, monkeypatch):
         return response
 
     get.side_effect = [
+        page(mimeType=connectors.FOLDER),
         page(
             dict(name="HR", mimeType=connectors.FOLDER, id="folder"),
             nextPageToken="next",
@@ -85,6 +86,9 @@ def test_drive(client, monkeypatch):
         == search.UNKNOWN
     )
     assert client.post("/ask", json={"query": " "}).status_code == 422
+    get.side_effect = [page(mimeType=connectors.FOLDER, trashed=True)]
+    assert client.post("/sync-drive").status_code == 502
+    assert "doc" in api.load()
     get.side_effect = RuntimeError("offline")
     assert client.post("/sync-drive").status_code == 502
     assert "doc" in api.load()

@@ -57,7 +57,7 @@ async function request(url,data){
  return value
 }
 function lock(value){
- busy=value
+ busy=value;for(const button of el('ideas').children)button.disabled=value
  for(const id of ['send','sync','reset','filter'])el(id).disabled=value
 }
 function selectFile(name){

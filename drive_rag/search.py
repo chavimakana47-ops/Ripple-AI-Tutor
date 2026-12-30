@@ -46,7 +46,7 @@ def focus(text, query):
     return "\n".join(result)
 
 
-def ask(query, docs, file_name=None):
+def prepare(docs, file_name=None):
     rows = [
         (doc, c)
         for doc in docs.values()
@@ -54,13 +54,32 @@ def ask(query, docs, file_name=None):
         for c in doc["chunks"]
     ]
     if not rows:
-        return UNKNOWN
+        return None
     matrix = np.asarray([c["embedding"] for _, c in rows], dtype="float32")
-    vector = np.asarray([query_vector(query)], dtype="float32")
+    if (
+        matrix.ndim != 2
+        or not np.isfinite(matrix).all()
+        or not np.all(np.linalg.norm(matrix, axis=1) > 0)
+    ):
+        raise ValueError("Invalid document embeddings")
     faiss.normalize_L2(matrix)
-    faiss.normalize_L2(vector)
     index = faiss.IndexFlatIP(matrix.shape[1])
     index.add(matrix)
+    return rows, index
+
+
+def ask(query, prepared, include_evidence=False):
+    if prepared is None:
+        return UNKNOWN
+    rows, index = prepared
+    vector = np.asarray([query_vector(query)], dtype="float32")
+    if (
+        vector.shape != (1, index.d)
+        or not np.isfinite(vector).all()
+        or not np.linalg.norm(vector)
+    ):
+        raise ValueError("Invalid query embedding")
+    faiss.normalize_L2(vector)
     scores, ids = index.search(vector, len(rows))
     keywords = terms(query)
     ranked = []
@@ -115,13 +134,16 @@ def ask(query, docs, file_name=None):
         ],
     )
     data = json.loads(result["message"]["content"])
-    names = list(
-        dict.fromkeys(
-            evidence[i - 1]["file"] for i in data["ids"] if 1 <= i <= len(evidence)
-        )
+    cited = [
+        evidence[i - 1]
+        for i in dict.fromkeys(data["ids"])
+        if type(i) is int and 1 <= i <= len(evidence)
+    ]
+    if not cited or not re.search(r"\w", data["answer"]):
+        return UNKNOWN
+    response = dict(
+        answer=data["answer"], sources=list(dict.fromkeys(c["file"] for c in cited))
     )
-    return (
-        dict(answer=data["answer"], sources=names)
-        if names and re.search(r"\w", data["answer"])
-        else UNKNOWN
-    )
+    if include_evidence:
+        response["evidence"] = cited
+    return response

@@ -7,11 +7,12 @@ from google.oauth2.service_account import Credentials
 
 DOC = "application/vnd.google-apps.document"
 FOLDER = "application/vnd.google-apps.folder"
+DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 TYPES = {
     "application/pdf": "pdf",
     "text/plain": "txt",
-    DOC: "docs",
-    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
+    DOC: "docx",
+    DOCX: "docx",
 }
 LIMIT = 20 * 1024**2
 
@@ -94,9 +95,7 @@ def drive(root):
                         if size > LIMIT:
                             return None
                         if m == DOC:
-                            return get(
-                                "/" + k + "/export", mimeType="text/plain"
-                            ).content
+                            return get("/" + k + "/export", mimeType=DOCX).content
                         return get("/" + k, alt="media", supportsAllDrives=True).content
 
                     yield (

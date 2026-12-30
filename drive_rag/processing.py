@@ -6,40 +6,48 @@ from docx import Document
 from pypdf import PdfReader
 
 
-def scan(raw):
+def scan(raw, missing):
     import pypdfium2 as pdf
     from rapidocr_onnxruntime import RapidOCR
 
     engine = RapidOCR()
     with pdf.PdfDocument(raw) as doc:
-        for page in doc:
-            result, _ = engine(page.render(scale=2).to_numpy())
+        for index in missing:
+            page = doc[index]
+            bitmap = page.render(scale=2)
+            result, _ = engine(bitmap.to_numpy())
             yield "\n".join(row[1] for row in result or [])
 
 
 def extract(kind, raw):
+    status = "indexed"
     if kind == "pdf":
         reader = PdfReader(BytesIO(raw))
         if reader.is_encrypted:
             return [], "locked"
         pages = [p.extract_text() or "" for p in reader.pages]
-        if not any(p.strip() for p in pages):
+        missing = [i for i, p in enumerate(pages) if not p.strip()]
+        if missing:
             try:
-                pages = list(scan(raw))
-            except ImportError:
-                return [], "needs OCR"
+                for i, text in zip(missing, scan(raw, missing), strict=True):
+                    pages[i] = text
+            except Exception:
+                # Preserve readable pages and retry missing OCR on the next sync.
+                status = "needs OCR"
     elif kind == "docx":
         doc = Document(BytesIO(raw))
-        pages = [
-            "\n".join(
-                [p.text for p in doc.paragraphs]
-                + [
-                    " | ".join(c.text for c in r.cells)
-                    for t in doc.tables
-                    for r in t.rows
-                ]
-            )
-        ]
+        # Keep each table next to its heading.
+        from docx.table import Table
+
+        blocks = []
+        for block in doc.iter_inner_content():
+            if isinstance(block, Table):
+                blocks.extend(
+                    " | ".join(c.text for c in row.cells) for row in block.rows
+                )
+            else:
+                blocks.append(block.text)
+        pages = ["\n".join(blocks)]
     else:
         try:
             pages = [raw.decode("utf-8-sig")]
@@ -68,4 +76,4 @@ def extract(kind, raw):
             if end == len(text):
                 break
             text = text[max(1, end - 150) :].strip()
-    return chunks, "indexed" if chunks else "empty"
+    return chunks, status if chunks or status == "needs OCR" else "empty"

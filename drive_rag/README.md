@@ -28,7 +28,9 @@ curl -sX POST http://127.0.0.1:8000/ask -H 'Content-Type: application/json' \
 {"answer":"6","sources":["Leave_Policy.docx"]}
 ```
 
-See [all 11 local model responses and the updated policy](examples.json). Wording can vary. Add an exact `file_name` to the question JSON to restrict retrieval. A missing index returns HTTP 409. Missing evidence returns an empty sources list.
+See [all 11 local model responses and the updated policy](examples.json). Wording can vary. Add an exact `file_name` to the question JSON to restrict retrieval. Set `"include_evidence": true` to inspect the passages the model cited. Each evidence entry contains a passage ID, filename, page and the normalized text shown to the model. PDF page numbers start at 1. Other formats use a single logical page. A missing index returns HTTP 409. Missing evidence returns an empty sources list.
+
+After upgrading, run a sync to reprocess older indexes. If OCR fails, readable pages remain searchable and the next sync retries the document.
 
 The first sync reads the original ZIP directly. It indexed 33 passages here. Repeat the sync to reuse them. Then run
 
@@ -56,10 +58,10 @@ Keep this single-user service on localhost. Anyone with API access can query ind
 
 ## How it works
 
-- **connectors.py** lists nested folders with pagination, skips trash and folders named Archive or Restricted, exports native Docs as text and downloads PDF, TXT and DOCX files. It skips files over 20 MiB. Drive IDs and checksums or versions identify changes.
-- **processing.py** reads PDF pages, uses RapidOCR for image-only PDFs, preserves DOCX tables and falls back to Latin-1 for non-UTF-8 text. It splits near line or sentence boundaries at 1,400 characters with 150 characters of overlap. Locked, corrupt, empty and unsupported files receive individual statuses.
+- **connectors.py** lists nested folders with pagination, skips trash and folders named Archive or Restricted, exports native Docs as DOCX to preserve tables and downloads PDF, TXT and DOCX files. It skips files over 20 MiB. Drive IDs and checksums or versions identify changes.
+- **processing.py** reads PDF pages, runs RapidOCR on pages without text, including scans inside searchable PDFs, preserves DOCX tables and falls back to Latin-1 for non-UTF-8 text. It splits near line or sentence boundaries at 1,400 characters with 150 characters of overlap. Locked, corrupt, empty and unsupported files receive individual statuses.
 - **api.py and embedding.py** serialize syncs, batch up to 16 texts per request and atomically replace a local JSON snapshot under data/ for each folder. Each document carries its ID, path, name, source and chunks with page, text and embedding. A complete listing removes stale records. Use one server worker.
-- **search.py** caches query vectors and builds an in-memory FAISS cosine index from the filtered snapshot per query. This suits small collections. Keyword overlap boosts exact matches. Up to five passages go to Llama with table labels and structured citation IDs. The server resolves IDs to filenames. The supplier email's instruction is filtered, but general prompt injection and model errors remain possible.
+- **search.py** caches query vectors and reuses up to four FAISS cosine indexes by snapshot and filename filter. This suits small collections. Keyword overlap boosts exact matches. Up to five passages go to Llama with table labels and structured citation IDs. The server resolves IDs to filenames. The supplier email's instruction is filtered, but general prompt injection and model errors remain possible.
 
 ## Tests and optional Docker
 

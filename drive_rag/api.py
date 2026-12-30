@@ -2,6 +2,7 @@ import json
 import logging
 import os
 import threading
+from functools import lru_cache
 from hashlib import sha256
 from pathlib import Path
 
@@ -26,13 +27,23 @@ def load():
     return json.loads(path.read_text()) if path.exists() else {}
 
 
+@lru_cache(maxsize=4)
+def snapshot(filename, inode, modified, file_name):
+    # Atomic replacement changes the file identity, invalidating all filters.
+    return search.prepare(json.loads(filename.read_text()), file_name)
+
+
 def build(files, old):
     docs = {}
     fresh = []
     report = []
     for key, name, kind, version, read in files:
         prior = old.get(key, {})
-        if prior.get("version") == version and prior.get("status") != "needs OCR":
+        if (
+            prior.get("version") == version
+            and prior.get("parser") == 2
+            and prior.get("status") not in ("needs OCR", "unreadable")
+        ):
             doc = dict(prior, file_name=Path(name).name, path=name)
             action = "unchanged" if name == prior["path"] else "renamed"
         else:
@@ -52,6 +63,7 @@ def build(files, old):
             fresh.extend(chunks)
             doc = dict(
                 doc_id=key,
+                parser=2,
                 file_name=Path(name).name,
                 path=name,
                 source=source,
@@ -87,13 +99,18 @@ def sync(changed: bool = False):
         raise HTTPException(400, "changed is for sample data only")
     with lock:
         try:
+            old = load()
             docs, report = build(
-                connectors.drive(root) if root else connectors.sample(changed), load()
+                connectors.drive(root) if root else connectors.sample(changed), old
             )
+            if path.exists() and docs == old:
+                return report
             path.parent.mkdir(parents=True, exist_ok=True)
             tmp = path.with_suffix(".tmp")
-            tmp.write_text(json.dumps(docs))
+            search.prepare(docs)  # Validate vectors before publishing the snapshot.
+            tmp.write_text(json.dumps(docs, allow_nan=False))
             tmp.replace(path)
+            snapshot.cache_clear()
             return report
         except Exception as exc:
             logging.exception("Sync failed")
@@ -105,6 +122,7 @@ def sync(changed: bool = False):
 class Question(BaseModel):
     query: str = Field(min_length=1, max_length=1500, pattern=r"\S")
     file_name: str | None = None
+    include_evidence: bool = False
 
 
 @app.post("/ask")
@@ -112,7 +130,9 @@ def ask(body: Question):
     if not path.exists():
         raise HTTPException(409, "Run /sync-drive first")
     try:
-        return search.ask(body.query, load(), body.file_name)
+        stat = path.stat()
+        prepared = snapshot(path, stat.st_ino, stat.st_mtime_ns, body.file_name)
+        return search.ask(body.query, prepared, body.include_evidence)
     except Exception as exc:
         logging.exception("Query failed")
         raise HTTPException(502, "Check Ollama and the local index.") from exc
